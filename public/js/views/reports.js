@@ -25,7 +25,7 @@ function rangeFor(preset) {
 
 export async function renderReports() {
   const main = document.getElementById('main');
-  if (!['admin', 'observer'].includes(S.me.role)) { mount(main, h('div', { class: 'empty' }, 'Reports are for admins and observers.')); return; }
+  if (!['admin', 'observer'].includes(S.me.role)) { mount(main, h('div', { class: 'empty' }, 'Reports are for admins and view-only users.')); return; }
   if (!state.from) [state.from, state.to] = rangeFor(state.preset);
   const body = h('div', { class: 'reports-body' }, h('div', { class: 'empty' }, 'Loading…'));
   mount(main, h('div', { class: 'page reports' }, h('h2', {}, 'Reports'), filters(), body));

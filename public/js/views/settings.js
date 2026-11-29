@@ -2,6 +2,10 @@ import { api } from '../api.js';
 import { h, mount } from '../dom.js';
 import { applyPrefs } from '../prefs.js';
 import { S, toast, errText, isAdmin, T } from '../state.js';
+
+// Access levels. Stored names stay admin / agent / observer; observer is shown as "View only".
+const ROLE_OPTIONS = [['admin', 'Admin'], ['agent', 'Agent'], ['observer', 'View only']];
+const ROLE_HELP = 'Admin: everything, including settings, stores, inboxes, users and reports. Agent: answers emails, logs calls, chats and texts, notes, assigns and closes tickets; cannot change settings. View only: reads every ticket and the reports; cannot reply or change anything.';
 import { reloadBasics } from '../app.js';
 import { notificationsOn, enableNotifications, disableNotifications } from '../live.js';
 
@@ -76,12 +80,12 @@ function branding() {
 }
 
 function users() {
-  const sec = h('section', {}, h('h2', {}, 'People'), h('p', { class: 'muted' }, 'Only approved emails can sign in. Everyone sets up an authenticator app on first sign-in.'));
+  const sec = h('section', {}, h('h2', {}, 'People'), h('p', { class: 'muted' }, 'Only approved emails can sign in. Everyone sets up an authenticator app on first sign-in.'), h('p', { class: 'muted' }, ROLE_HELP));
   const table = h('div', {});
   const draw = async () => {
     const { users: list } = await api('GET', '/api/users');
     const roleSel = (u) => h('select', { class: 'input', onchange: (e) => upd(u.id, { role: e.target.value }) },
-      [['admin', 'Admin'], ['agent', 'Agent'], ['observer', 'Observer (read-only)']].map(([v, l]) => h('option', { value: v, selected: v === u.role }, l)));
+      ROLE_OPTIONS.map(([v, l]) => h('option', { value: v, selected: v === u.role }, l)));
     const upd = async (id, body) => { try { await api('PATCH', `/api/users/${id}`, body); await reloadBasics(); draw(); } catch (x) { toast(errText(x)); draw(); } };
     mount(table, h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, 'Email'), h('th', {}, 'Name'), h('th', {}, 'Role'), h('th', {}, 'Access'), h('th', {}, '2FA'))),
       h('tbody', {}, list.map((u) => h('tr', {}, h('td', {}, u.email), h('td', {}, u.name), h('td', {}, roleSel(u)),
@@ -90,7 +94,7 @@ function users() {
   };
   const email = h('input', { class: 'input', type: 'email', required: true, placeholder: 'name@gmail.com' });
   const name = h('input', { class: 'input', placeholder: 'Name' });
-  const role = h('select', { class: 'input' }, h('option', { value: 'agent' }, 'Agent'), h('option', { value: 'admin' }, 'Admin'), h('option', { value: 'observer' }, 'Observer (read-only)'));
+  const role = h('select', { class: 'input' }, ROLE_OPTIONS.filter(([v]) => v === 'agent').concat(ROLE_OPTIONS.filter(([v]) => v !== 'agent')).map(([v, l]) => h('option', { value: v }, l)));
   const add = h('form', { class: 'row', onsubmit: async (e) => {
     e.preventDefault();
     try { await api('POST', '/api/users', { email: email.value, name: name.value, role: role.value, approved: true }); email.value = ''; name.value = ''; await reloadBasics(); draw(); }
