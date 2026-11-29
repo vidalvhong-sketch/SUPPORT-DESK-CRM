@@ -32,7 +32,9 @@ export async function ingestMessage(pool, m) {
   const client = await pool.connect();
   try {
     await client.query('begin');
-    const dup = await client.query('select 1 from messages where client_id=$1 and rfc_message_id=$2', [m.clientId, rfcId]);
+    const dup = await client.query(`select 1 from messages msg join tickets t on t.id=msg.ticket_id
+      where msg.client_id=$1 and (msg.rfc_message_id=$2 or (msg.provider_message_id is not null and msg.provider_message_id=$3 and t.store_id=$4))`,
+      [m.clientId, rfcId, m.providerMessageId || null, m.storeId]);
     if (dup.rowCount) { await client.query('rollback'); return { ticketId: null, created: false, duplicate: true }; }
 
     let ticketId = await findTicket(client, m);

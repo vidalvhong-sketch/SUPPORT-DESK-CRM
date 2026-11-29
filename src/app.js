@@ -10,6 +10,7 @@ import { storeRoutes } from './integrations/stores.js';
 import { inboxRoutes, googleMailRoutes } from './integrations/inboxes.js';
 import { realGoogle } from './integrations/google.js';
 import { realMail } from './mail/real.js';
+import { sendReply, SendError } from './mail/send.js';
 import { readOnlyGuard, loadUser, requireUser, writersOnly } from './auth/middleware.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../public');
@@ -61,6 +62,16 @@ export function createApp(deps) {
   api.use(settingsRoutes({ pool })); // own role checks; observers may save their prefs
   api.use(writersOnly);
   api.use(inboxRoutes({ pool, mail }));
+  api.post('/tickets/:id/reply', async (req, res) => {
+    try {
+      const r = await sendReply({ pool, mail, env }, { ticketId: Number(req.params.id), userId: req.user.id, body: req.body?.body, close: !!req.body?.close, clientId: req.user.client_id });
+      res.json(r);
+    } catch (e) {
+      if (e instanceof SendError) return res.status({ empty: 400, not_found: 404, no_inbox: 409 }[e.code]).json({ error: e.code });
+      console.error('send failed', e);
+      res.status(502).json({ error: 'send_failed' });
+    }
+  });
   api.use(storeRoutes({ pool, shopifyFetch: deps.shopifyFetch || fetch }));
   app.locals.api = api;
   if (deps.mountApi) deps.mountApi(api, { pool, env, deps });

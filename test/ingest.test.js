@@ -41,7 +41,7 @@ test('same message twice is a duplicate', async () => {
 test('reply by In-Reply-To joins the ticket', async () => {
   const { pool, close } = await setup();
   const first = await ingestMessage(pool, base({ providerThreadId: null }));
-  const r = await ingestMessage(pool, base({ providerThreadId: null, rfcMessageId: '<m2@x>', inReplyTo: '<m1@mail.example.com>', text: 'Any update?' }));
+  const r = await ingestMessage(pool, base({ providerThreadId: null, rfcMessageId: '<m2@x>', providerMessageId: 'g2', inReplyTo: '<m1@mail.example.com>', text: 'Any update?' }));
   assert.equal(r.ticketId, first.ticketId);
   assert.equal(r.created, false);
   assert.equal(await count(pool, 'tickets'), 1);
@@ -51,7 +51,7 @@ test('reply by In-Reply-To joins the ticket', async () => {
 test('thread ids never match across stores', async () => {
   const { pool, close } = await setup();
   const a = await ingestMessage(pool, base());
-  const b = await ingestMessage(pool, base({ storeId: 2, rfcMessageId: '<other@x>' }));
+  const b = await ingestMessage(pool, base({ storeId: 2, rfcMessageId: '<other@x>', providerMessageId: 'g6' }));
   assert.notEqual(a.ticketId, b.ticketId);
   await close();
 });
@@ -60,7 +60,7 @@ test('customer reply reopens closed ticket', async () => {
   const { pool, close } = await setup();
   const first = await ingestMessage(pool, base());
   await pool.query("update tickets set status='closed' where id=$1", [first.ticketId]);
-  const r = await ingestMessage(pool, base({ rfcMessageId: '<m3@x>', text: 'Still broken' }));
+  const r = await ingestMessage(pool, base({ rfcMessageId: '<m3@x>', providerMessageId: 'g3', text: 'Still broken' }));
   assert.equal(r.ticketId, first.ticketId);
   const { rows } = await pool.query('select status from tickets where id=$1', [first.ticketId]);
   assert.equal(rows[0].status, 'open');
@@ -71,10 +71,10 @@ test('our own outbound copy does not reopen or create', async () => {
   const { pool, close } = await setup();
   const first = await ingestMessage(pool, base());
   await pool.query("update tickets set status='pending' where id=$1", [first.ticketId]);
-  const out = await ingestMessage(pool, base({ direction: 'out', rfcMessageId: '<sent1@x>', from: { email: 'support@purenyx.co', name: '' } }));
+  const out = await ingestMessage(pool, base({ direction: 'out', rfcMessageId: '<sent1@x>', providerMessageId: 'g4', from: { email: 'support@purenyx.co', name: '' } }));
   assert.equal(out.ticketId, first.ticketId);
   assert.equal((await pool.query('select status from tickets')).rows[0].status, 'pending');
-  const lone = await ingestMessage(pool, base({ direction: 'out', providerThreadId: 'nothread', rfcMessageId: '<sent2@x>' }));
+  const lone = await ingestMessage(pool, base({ direction: 'out', providerThreadId: 'nothread', rfcMessageId: '<sent2@x>', providerMessageId: 'g5' }));
   assert.deepEqual(lone, { ticketId: null, created: false, duplicate: false });
   await close();
 });
@@ -101,5 +101,14 @@ test('missing message id falls back to provider id and still dedupes', async () 
   await ingestMessage(pool, base({ rfcMessageId: null }));
   const r = await ingestMessage(pool, base({ rfcMessageId: null }));
   assert.equal(r.duplicate, true);
+  await close();
+});
+
+test('same provider id in two different stores is not a duplicate', async () => {
+  const { pool, close } = await setup();
+  await ingestMessage(pool, base({ providerMessageId: 'uid-7', rfcMessageId: '<a7@x>' }));
+  const r = await ingestMessage(pool, base({ storeId: 2, providerThreadId: null, providerMessageId: 'uid-7', rfcMessageId: '<b7@x>' }));
+  assert.equal(r.duplicate, false);
+  assert.equal(await count(pool, 'messages'), 2);
   await close();
 });
