@@ -74,7 +74,7 @@ test('store routes: token never returned, bad domain rejected, test button works
   assert.equal(ok.status, 201);
   const list = await admin.get('/api/stores');
   assert.equal(JSON.stringify(list.body).includes('shpat_secret'), false);
-  assert.equal(list.body.stores[0].hasToken, true);
+  assert.equal(list.body.stores[0].hasShopify, true);
   const t = await admin.post(`/api/stores/${ok.body.id}/test`);
   assert.deepEqual(t.body, { ok: true, shopName: 'Purenyx Store' });
   const agent = await loginAs(app, 'agent');

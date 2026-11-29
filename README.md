@@ -40,7 +40,15 @@ Agents may sign in with personal Gmail addresses; sign-in only checks identity. 
 
 ## Shopify (each store)
 
-Settings → Apps → Develop apps → create an app with Admin API scopes `read_customers`, `read_orders`, `read_fulfillments`, `read_shopify_payments_disputes`. Install it and paste the Admin API access token on the Integrations page.
+Since January 1, 2026 Shopify no longer lets store owners create admin custom apps with a static `shpat_` token. Instead:
+
+1. The store owner opens Settings → Apps → Develop apps → **Build apps using Dev Dashboard** and creates one app (one app can be installed on every store in the same Shopify organization).
+2. Admin API scopes: `read_customers`, `read_orders`, `read_fulfillments`, `read_shopify_payments_disputes`. Release the version and install the app on each store.
+3. On the Integrations page, for each store: **Connect Shopify** → the `.myshopify.com` address, the app's Client ID and Client secret.
+
+The desk exchanges the ID and secret for a 24-hour token (client credentials grant) and renews it automatically. This only works when the app and the stores belong to the same Shopify organization, so the app must be created by the store owner, not by us. Stores can be added without Shopify and connected later. Stores that already have an old admin-created app token still work (API field `shopifyToken`).
+
+**Gmail inboxes:** use **Gmail app password / Zoho / other (IMAP)** with `imap.gmail.com` (993) and `smtp.gmail.com` (465) and a Google app password. The Google-mail button needs Google's restricted-scope review before it works long term (unreviewed apps lose access every 7 days).
 
 ## Email inboxes
 
