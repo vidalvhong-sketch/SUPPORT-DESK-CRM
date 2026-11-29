@@ -1,0 +1,103 @@
+import express from 'express';
+import 'express-async-errors';
+import helmet from 'helmet';
+import session from 'express-session';
+import connectPg from 'connect-pg-simple';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { authRoutes } from './auth/routes.js';
+import { publicBrandingRoutes, settingsRoutes } from './settings/routes.js';
+import { storeRoutes } from './integrations/stores.js';
+import { inboxRoutes, googleMailRoutes } from './integrations/inboxes.js';
+import { realGoogle } from './integrations/google.js';
+import { realMail } from './mail/real.js';
+import { sendReply, SendError } from './mail/send.js';
+import { ticketRoutes } from './tickets/routes.js';
+import { macroRoutes } from './macros.js';
+import { replyDeskRoutes } from './replydesk/routes.js';
+import { realAi } from './replydesk/ai.js';
+import { readOnlyGuard, loadUser, requireUser, writersOnly } from './auth/middleware.js';
+
+const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../public');
+
+export function createApp(deps) {
+  const env = { ...process.env, ...(deps.env || {}) };
+  const { pool } = deps;
+  if (env.NODE_ENV === 'production') {
+    if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 16) throw new Error('SESSION_SECRET must be set (16+ characters) in production');
+    if (Buffer.from(env.SECRET_KEY || '', 'base64').length !== 32) throw new Error('SECRET_KEY must be set to 32 random bytes (base64) in production');
+  }
+  const google = deps.google || realGoogle(env);
+  const mail = deps.mail || realMail(google);
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+  app.use(helmet({
+    contentSecurityPolicy: {
+      useDefaults: true,
+      directives: {
+        'img-src': ["'self'", 'data:', 'blob:'],
+        'script-src': ["'self'", 'https://accounts.google.com/gsi/client'],
+        'frame-src': ['https://accounts.google.com'],
+        'connect-src': ["'self'", 'https://accounts.google.com'],
+        'style-src': ["'self'", 'https://accounts.google.com/gsi/style', 'https://fonts.googleapis.com'],
+        'font-src': ["'self'", 'https://fonts.gstatic.com'],
+      },
+    },
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+  }));
+  app.use(express.json({ limit: '1mb' }));
+
+  app.get('/healthz', async (req, res) => {
+    try { await pool.query('select 1'); res.json({ ok: true, db: true }); }
+    catch { res.status(503).json({ ok: false, db: false }); }
+  });
+
+  const PgStore = connectPg(session);
+  app.use(session({
+    store: new PgStore({ pool, tableName: 'session', createTableIfMissing: false }),
+    secret: env.SESSION_SECRET || 'dev-only-secret',
+    resave: false, saveUninitialized: false, name: 'sd.sid',
+    cookie: { httpOnly: true, sameSite: 'lax', secure: String(env.PUBLIC_URL || '').startsWith('https'), maxAge: 12 * 3600 * 1000 },
+  }));
+  app.use(readOnlyGuard(env));
+  app.use(loadUser(pool));
+  app.use('/auth/google-mail', googleMailRoutes({ pool, google, env }));
+  app.use('/auth', authRoutes({ pool, google, env, now: deps.now }));
+
+  app.use('/api', publicBrandingRoutes({ pool }));
+  const api = express.Router();
+  api.use(requireUser);
+  api.use(settingsRoutes({ pool })); // own role checks; observers may save their prefs
+  api.use(writersOnly);
+  api.use(inboxRoutes({ pool, mail }));
+  api.post('/tickets/:id/reply', async (req, res) => {
+    try {
+      const r = await sendReply({ pool, mail, env }, { ticketId: Number(req.params.id), userId: req.user.id, body: req.body?.body, close: !!req.body?.close, clientId: req.user.client_id });
+      res.json(r);
+    } catch (e) {
+      if (e instanceof SendError) return res.status({ empty: 400, not_found: 404, no_inbox: 409 }[e.code]).json({ error: e.code });
+      console.error('send failed', e);
+      res.status(502).json({ error: 'send_failed' });
+    }
+  });
+  api.use(ticketRoutes({ pool }));
+  api.use(macroRoutes({ pool }));
+  const ai = deps.ai || realAi({ apiKey: env.ANTHROPIC_API_KEY, model: env.ANTHROPIC_MODEL || 'claude-sonnet-5-5' });
+  api.use(replyDeskRoutes({ pool, ai, shopifyFetch: deps.shopifyFetch || fetch, now: deps.now }));
+  api.use(storeRoutes({ pool, shopifyFetch: deps.shopifyFetch || fetch }));
+  app.locals.api = api;
+  if (deps.mountApi) deps.mountApi(api, { pool, env, deps });
+  app.use('/api', api);
+  app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
+
+  app.use(express.static(publicDir));
+  app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    if (err.code === '23503' && req.method === 'DELETE') return res.status(409).json({ error: 'in_use' });
+    if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad_json' });
+    if (!(String(env.NODE_ENV) === 'test')) console.error(err);
+    res.status(500).json({ error: 'server_error' });
+  });
+  return app;
+}

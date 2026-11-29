@@ -1,0 +1,43 @@
+{
+  "name": "support-desk",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 'test/*.test.js'",
+    "start": "node src/db/migrate.js && node src/server.js",
+    "e2e": "playwright test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "connect-pg-simple": "^10.0.0",
+    "express": "^4.22.3",
+    "express-async-errors": "^3.1.1",
+    "express-session": "^1.19.0",
+    "google-auth-library": "^11.3.4",
+    "helmet": "^8.3.0",
+    "html-to-text": "^10.0.1",
+    "imapflow": "^2.12.2",
+    "mailparser": "^3.15.0",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.1",
+    "otplib": "^13.6.0",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "linkedom": "^0.18.15",
+    "supertest": "^7.3.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,134 @@
+import { api } from '../api.js';
+import { h, mount, when } from '../dom.js';
+import { S, toast, errText, canWrite } from '../state.js';
+
+export async function renderTicket(area, id, onChange) {
+  area.dataset.id = String(id);
+  mount(area, h('div', { class: 'empty' }, 'Loading…'));
+  let d;
+  try { d = await api('GET', `/api/tickets/${id}`); } catch { mount(area, h('div', { class: 'empty' }, 'Ticket not found.')); return; }
+  const t = d.ticket;
+  const isEmail = t.channel === 'email';
+  const items = [
+    ...d.messages.map((m) => ({ kind: m.direction, at: m.createdAt, who: m.direction === 'in' ? (t.customer.name || m.from || 'Customer') : (m.sentBy || m.from || 'Agent'), body: m.body, mode: m.mode })),
+    ...d.notes.map((n) => ({ kind: 'note', at: n.createdAt, who: n.author.name || 'Agent', body: n.body })),
+  ].sort((a, b) => new Date(a.at) - new Date(b.at));
+  const timeline = h('div', { class: 'timeline' }, items.length ? items.map((m) => h('article', { class: 'msg ' + m.kind },
+    h('header', {}, h('b', {}, m.who), m.kind === 'note' ? h('span', {}, 'internal note') : null, m.mode === 'draft' ? h('span', { class: 'badge draft' }, 'saved as draft') : null, h('span', {}, when(m.at))),
+    h('div', { class: 'tx' }, m.body))) : h('div', { class: 'empty' }, 'No messages yet.'));
+
+  const conv = h('div', { class: 'conv' },
+    h('div', { class: 'conv-head' }, h('h2', {}, t.subject), h('div', { class: 'muted' }, [t.storeName, t.channel, [t.customer.name, t.customer.email && !t.customer.email.endsWith('@phone.local') ? `<${t.customer.email}>` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' · '))),
+    timeline, canWrite() ? composer(t, isEmail, onChange, id) : null);
+  const side = h('aside', { class: 'side' }, fields(t, onChange), policyPanel(id), customerPanel(t));
+  mount(area, conv, side);
+  timeline.scrollTop = timeline.scrollHeight;
+}
+
+function composer(t, isEmail, onChange, id) {
+  const modes = isEmail ? [['reply', 'Reply'], ['note', 'Internal note']] : [['out', 'Log our reply'], ['in', 'Log customer message'], ['note', 'Internal note']];
+  let mode = modes[0][0];
+  const ta = h('textarea', { class: 'input', 'aria-label': 'Message' });
+  const close = h('input', { type: 'checkbox' });
+  const macroSel = h('select', { class: 'input', 'aria-label': 'Insert macro', onchange: async (e) => {
+    if (!e.target.value) return;
+    try { const r = await api('POST', `/api/macros/${e.target.value}/render`, { ticketId: id }); ta.value = (ta.value ? ta.value + '\n\n' : '') + r.text; } catch (x) { toast(errText(x)); }
+    e.target.value = '';
+  } }, h('option', { value: '' }, 'Insert macro…'));
+  api('GET', `/api/macros?storeId=${t.storeId || ''}`).then((r) => r.macros.forEach((m) => macroSel.appendChild(h('option', { value: m.id }, m.name)))).catch(() => {});
+  const ai = h('button', { class: 'btn', type: 'button', onclick: async () => {
+    ai.disabled = true; ai.textContent = 'Drafting…';
+    try { ta.value = (await api('POST', `/api/tickets/${id}/draft`)).text; } catch (x) { toast('AI draft failed. Try again.'); }
+    ai.disabled = false; ai.textContent = 'Draft with AI';
+  } }, 'Draft with AI');
+  const sendLabel = () => (mode === 'note' ? 'Add note' : mode === 'reply' ? (S.config.sendMode === 'draft' ? 'Save as draft' : 'Send') : 'Add to ticket');
+  const send = h('button', { class: 'btn primary', type: 'submit' }, sendLabel());
+  const tabs = h('div', { class: 'tabs', role: 'tablist' });
+  const box = h('form', { class: 'composer', onsubmit: async (e) => {
+    e.preventDefault();
+    const text = ta.value.trim();
+    if (!text) return toast('Write something first.');
+    send.disabled = true;
+    try {
+      if (mode === 'note') await api('POST', `/api/tickets/${id}/notes`, { body: text });
+      else if (mode === 'reply') {
+        const r = await api('POST', `/api/tickets/${id}/reply`, { body: text, close: close.checked });
+        toast(r.mode === 'draft' ? 'Saved as a draft in the store inbox.' : 'Reply sent.');
+      } else {
+        await api('POST', `/api/tickets/${id}/log`, { text, direction: mode });
+        if (close.checked) await api('PATCH', `/api/tickets/${id}`, { status: 'closed' });
+      }
+      ta.value = '';
+      onChange();
+    } catch (x) { toast(errText(x)); }
+    send.disabled = false;
+  } });
+  const drawTabs = () => {
+    mount(tabs, modes.map(([k, l]) => h('button', { class: 'tab' + (k === mode ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': k === mode ? 'true' : 'false', onclick: () => { mode = k; drawTabs(); } }, l)));
+    box.classList.toggle('note', mode === 'note');
+    send.textContent = sendLabel();
+  };
+  mount(box, tabs, ta, h('div', { class: 'row' }, macroSel, ai, h('span', { class: 'spacer' }), h('label', { class: 'row' }, close, 'and close'), send));
+  drawTabs();
+  return box;
+}
+
+function fields(t, onChange) {
+  const ro = !canWrite();
+  const patch = async (body) => { try { await api('PATCH', `/api/tickets/${t.id}`, body); onChange(); } catch (x) { toast(errText(x)); } };
+  const sel = (label, value, opts, key) => h('label', { class: 'field' }, label,
+    h('select', { class: 'input', disabled: ro, onchange: (e) => patch({ [key]: key === 'assigneeId' ? (e.target.value ? Number(e.target.value) : null) : e.target.value }) },
+      opts.map(([v, l]) => h('option', { value: v, selected: String(v) === String(value ?? '') }, l))));
+  const tags = h('input', { class: 'input', value: t.tags.join(', '), disabled: ro, placeholder: 'refund, vip',
+    onchange: (e) => patch({ tags: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) }) });
+  return h('div', { class: 'card' }, h('h3', {}, 'Ticket'),
+    sel('Status', t.status, [['open', 'Open'], ['pending', 'Pending'], ['closed', 'Closed']], 'status'),
+    sel('Priority', t.priority, [['low', 'Low'], ['normal', 'Normal'], ['high', 'High'], ['urgent', 'Urgent']], 'priority'),
+    sel('Assignee', t.assignee?.id, [['', 'Unassigned'], ...S.agents.map((a) => [a.id, a.name])], 'assigneeId'),
+    h('label', { class: 'field' }, 'Tags', tags));
+}
+
+function policyPanel(id) {
+  const out = h('div', {});
+  const btn = h('button', { class: 'btn', type: 'button', onclick: async () => {
+    btn.disabled = true; btn.textContent = 'Checking…';
+    try {
+      const { facts, guidance } = await api('POST', `/api/tickets/${id}/guidance`);
+      mount(out,
+        facts.found ? h('dl', { class: 'facts' },
+          h('dt', {}, 'Order'), h('dd', {}, `${facts.orderName} (${facts.storeName})`),
+          h('dt', {}, 'Ordered'), h('dd', {}, `${when(facts.orderedAt)} · ${facts.daysSinceOrder} days ago`),
+          h('dt', {}, 'Delivered'), h('dd', {}, facts.deliveredAt ? `${when(facts.deliveredAt)} · ${facts.daysSinceDelivery} days ago` : 'Not delivered yet'),
+          h('dt', {}, 'Total'), h('dd', {}, `${facts.total} ${facts.currency}`),
+          h('dt', {}, 'Status'), h('dd', {}, `${facts.financialStatus} · ${facts.fulfillmentStatus}${facts.refunded ? ' · refunded' : ''}`))
+          : facts.lookupFailed?.length ? h('p', { class: 'error' }, `Couldn't reach Shopify for ${facts.lookupFailed.join(', ')}, so order details are not shown.`)
+            : h('p', { class: 'muted' }, 'No Shopify order found for this customer.'),
+        h('p', {}, h('b', {}, guidance.policySection ? `${guidance.policySection}: ` : ''), guidance.applies),
+        h('p', {}, h('b', {}, 'Recommended: '), guidance.recommendedAction),
+        h('p', { class: 'conf-' + guidance.confidence }, `Confidence: ${guidance.confidence}`));
+    } catch (x) { mount(out, h('p', { class: 'error' }, 'Could not check the policy right now.')); }
+    btn.disabled = false; btn.textContent = 'Check again';
+  } }, 'Check policy');
+  return h('div', { class: 'card' }, h('h3', {}, 'Reply Desk'), h('p', { class: 'muted' }, "Checks the customer's message against this store's policies, using Shopify order data."), btn, out);
+}
+
+function customerPanel(t) {
+  const box = h('div', { class: 'card' }, h('h3', {}, 'Customer'), h('b', {}, t.customer.name || 'Unknown'), h('span', { class: 'muted' }, t.customer.email || ''));
+  if (!t.customer.email || t.customer.email.endsWith('@phone.local')) return box;
+  const orders = h('div', {}, h('p', { class: 'muted' }, 'Loading Shopify orders…'));
+  box.appendChild(orders);
+  api('GET', '/api/customers/orders?email=' + encodeURIComponent(t.customer.email)).then(({ results }) => {
+    const ERR = { auth: 'connection key rejected', rate_limited: 'busy, try again shortly', unavailable: 'not reachable', graphql: 'lookup error' };
+    mount(orders, results.length ? results.map((r) => h('div', { class: 'order' },
+      h('b', {}, r.storeName),
+      !r.ok ? h('p', { class: 'error' }, `Shopify ${ERR[r.error] || r.error}`)
+        : !r.customer ? h('p', { class: 'muted' }, 'No customer in this store.')
+          : [h('p', { class: 'muted' }, `${r.customer.numberOfOrders} orders · ${r.customer.amountSpent.amount} ${r.customer.amountSpent.currency} spent`),
+            r.orders.slice(0, 5).map((o) => h('div', {},
+              h('div', { class: 'row' }, h('b', {}, o.name), h('span', { class: 'spacer' }), `${o.total.amount} ${o.total.currency}`),
+              h('div', { class: 'muted' }, `${when(o.createdAt)} · ${o.financialStatus} · ${o.fulfillmentStatus}`),
+              o.tracking.map((tr) => (/^https:\/\//.test(tr.url || '') ? h('a', { href: tr.url, target: '_blank', rel: 'noopener' }, `Track ${tr.number}`) : h('div', {}, `Tracking ${tr.number}`))),
+              o.refunds.length ? h('div', { class: 'muted' }, `Refunded ${o.refunds.map((x) => x.amount).join(', ')}`) : null))])) : h('p', { class: 'muted' }, 'No Shopify stores connected.'));
+  }).catch(() => mount(orders, h('p', { class: 'error' }, 'Could not load Shopify orders.')));
+  return box;
+}

@@ -1,0 +1,84 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { parseHTML } from 'linkedom';
+import { buildApp, loginAs } from './helpers.js';
+import request from 'supertest';
+
+const { window } = parseHTML('<!doctype html><html><head><title>x</title></head><body><header><span class="company-name"></span><img class="company-logo" hidden></header></body></html>');
+globalThis.document = window.document;
+const { h } = await import('../public/js/dom.js');
+const { applyPrefs, applyBranding } = await import('../public/js/prefs.js');
+
+test('h() renders hostile text as text', () => {
+  const el = h('div', { class: 'x' }, '<img src=x onerror=alert(1)>', null, ['a', h('b', {}, 'c')]);
+  assert.equal(el.querySelector('img'), null);
+  assert.equal(el.textContent, '<img src=x onerror=alert(1)>ac');
+  assert.equal(el.className, 'x');
+});
+
+test('h() wires event handlers and boolean attributes', () => {
+  let clicked = 0;
+  const b = h('button', { onclick: () => clicked++, disabled: false, type: 'button' }, 'Go');
+  b.dispatchEvent(new window.Event('click'));
+  assert.equal(clicked, 1);
+  assert.equal(b.hasAttribute('disabled'), false);
+});
+
+test('applyPrefs sets data attributes', () => {
+  applyPrefs({ theme: 'coffee', textSize: 'large' });
+  assert.equal(document.documentElement.getAttribute('data-theme'), 'coffee');
+  assert.equal(document.documentElement.getAttribute('data-text'), 'large');
+  applyPrefs({ theme: 'neon', textSize: 'huge' });
+  assert.equal(document.documentElement.getAttribute('data-theme'), 'light');
+  assert.equal(document.documentElement.getAttribute('data-text'), 'normal');
+});
+
+test('applyBranding sets name, accent, logo and title', () => {
+  applyBranding({ companyName: 'Purenyx Support', accent: '#1D4ED8', hasLogo: true, hasBackground: true });
+  assert.equal(document.querySelector('.company-name').textContent, 'Purenyx Support');
+  assert.equal(document.title, 'Purenyx Support');
+  assert.equal(document.documentElement.style.getPropertyValue('--accent'), '#1D4ED8');
+  assert.equal(document.querySelector('.company-logo').getAttribute('src'), '/api/branding/logo');
+  assert.equal(document.documentElement.classList.contains('has-bg'), true);
+});
+
+test('html pages have no inline script or style', () => {
+  for (const f of ['public/index.html', 'public/login.html']) {
+    const html = fs.readFileSync(f, 'utf8');
+    assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i, f + ' inline script');
+    assert.doesNotMatch(html, /<style/i, f + ' style tag');
+    assert.doesNotMatch(html, /\sstyle=/i, f + ' style attribute');
+    assert.doesNotMatch(html, /\son[a-z]+=/i, f + ' inline handler');
+  }
+});
+
+test('public config exposes google client id, send mode and read-only flag only', async () => {
+  const { app, close } = await buildApp({ env: { GOOGLE_CLIENT_ID: 'cid.apps.googleusercontent.com', SEND_MODE: 'draft', SERVICE_READ_ONLY: 'true', ANTHROPIC_API_KEY: 'secret' } });
+  const res = await request(app).get('/auth/config');
+  assert.deepEqual(res.body, { googleClientId: 'cid.apps.googleusercontent.com', sendMode: 'draft', readOnly: true });
+  await close();
+});
+
+test('agents list shows assignable people to any signed-in role', async () => {
+  const { app, close } = await buildApp();
+  await loginAs(app, 'admin', 'boss@example.com', 'Vhong');
+  await loginAs(app, 'observer', 'cb@example.com', 'Chargeblast');
+  const agent = await loginAs(app, 'agent', 'ana@example.com', 'Ana');
+  const res = await agent.get('/api/agents');
+  assert.deepEqual(res.body.agents.map((a) => a.name).sort(), ['Ana', 'Vhong']);
+  await close();
+});
+
+test('log a follow-up message on a hand-logged ticket', async () => {
+  const { app, pool, close } = await buildApp();
+  await pool.query("insert into stores (id, name, shop_domain) values (1,'Purenyx','p.myshopify.com')");
+  const agent = await loginAs(app, 'agent', 'ana@example.com', 'Ana');
+  const t = await agent.post('/api/tickets').send({ channel: 'chat', storeId: 1, customerName: 'Jo', contact: 'jo@example.com', subject: 'Size', text: 'Hi', direction: 'in' });
+  const r = await agent.post(`/api/tickets/${t.body.id}/log`).send({ text: 'Sent size chart', direction: 'out' });
+  assert.equal(r.status, 201);
+  const d = await agent.get(`/api/tickets/${t.body.id}`);
+  assert.deepEqual(d.body.messages.map((m) => [m.direction, m.body]), [['in', 'Hi'], ['out', 'Sent size chart']]);
+  assert.equal((await agent.post(`/api/tickets/${t.body.id}/log`).send({ text: '' })).status, 400);
+  await close();
+});

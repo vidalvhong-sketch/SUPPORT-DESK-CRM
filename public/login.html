@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-text="normal">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/css/app.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script type="module" src="/js/login.js"></script>
+</head>
+<body class="login-page">
+<main class="login-card">
+  <div class="login-brand"><img class="company-logo" alt="" hidden><h1 class="company-name">Support Desk</h1></div>
+  <p class="muted" id="login-hint">Sign in with your Google account.</p>
+  <div id="login-step"></div>
+  <p class="error" id="login-error" role="alert"></p>
+</main>
+</body>
+</html>
