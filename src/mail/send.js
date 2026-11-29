@@ -1,11 +1,12 @@
 import crypto from 'node:crypto';
 import MailComposer from 'nodemailer/lib/mail-composer/index.js';
+import { saveAttachments } from './attachments.js';
 
 export class SendError extends Error { constructor(code) { super(code); this.code = code; } }
 
 const reSubject = (s) => (/^\s*re\s*:/i.test(s || '') ? s : `Re: ${s || ''}`.trim());
 
-export async function sendReply({ pool, mail, env }, { ticketId, userId, body, close = false, clientId = 1 }) {
+export async function sendReply({ pool, mail, env }, { ticketId, userId, body, close = false, clientId = 1, attachments = [] }) {
   const text = String(body || '').trim();
   if (!text) throw new SendError('empty');
   const { rows } = await pool.query(`select t.*, c.email customer_email, c.name customer_name, s.signature, i.id inbox_id
@@ -24,6 +25,7 @@ export async function sendReply({ pool, mail, env }, { ticketId, userId, body, c
   const raw = await new MailComposer({
     from: inbox.address, to: t.customer_email, subject: reSubject(t.subject), text: fullText,
     messageId, inReplyTo: lastIn?.rfc_message_id, references: refs,
+    attachments: attachments.map((a) => ({ filename: a.filename, contentType: a.contentType, content: a.content })),
   }).compile().build();
 
   const live = env.SEND_MODE === 'live';
@@ -41,6 +43,7 @@ export async function sendReply({ pool, mail, env }, { ticketId, userId, body, c
   const ins = await pool.query(`insert into messages (client_id, ticket_id, direction, from_addr, to_addr, body_text, rfc_message_id, in_reply_to, provider_message_id, sent_by, mode)
     values ($1,$2,'out',$3,$4,$5,$6,$7,$8,$9,$10) returning id`,
     [clientId, ticketId, inbox.address, t.customer_email, fullText, messageId, lastIn?.rfc_message_id || null, providerId, userId, mode]);
+  await saveAttachments(pool, { clientId, messageId: ins.rows[0].id, attachments });
   await pool.query('update tickets set status=$2, last_message_at=now(), updated_at=now() where id=$1', [ticketId, close ? 'closed' : 'pending']);
   return { messageId: ins.rows[0].id, mode };
 }
