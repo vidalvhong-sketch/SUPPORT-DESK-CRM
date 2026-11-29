@@ -4,30 +4,21 @@ import session from 'express-session';
 import connectPg from 'connect-pg-simple';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { OAuth2Client } from 'google-auth-library';
 import { authRoutes } from './auth/routes.js';
 import { publicBrandingRoutes, settingsRoutes } from './settings/routes.js';
 import { storeRoutes } from './integrations/stores.js';
+import { inboxRoutes, googleMailRoutes } from './integrations/inboxes.js';
+import { realGoogle } from './integrations/google.js';
+import { realMail } from './mail/real.js';
 import { readOnlyGuard, loadUser, requireUser, writersOnly } from './auth/middleware.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../public');
 
-function realGoogle(clientId) {
-  const client = new OAuth2Client(clientId);
-  return {
-    async verifyIdToken(credential) {
-      const ticket = await client.verifyIdToken({ idToken: credential, audience: clientId });
-      const p = ticket.getPayload();
-      if (!p.email_verified) throw new Error('email not verified');
-      return { email: p.email, name: p.name || '' };
-    },
-  };
-}
-
 export function createApp(deps) {
   const env = { ...process.env, ...(deps.env || {}) };
   const { pool } = deps;
-  const google = deps.google || realGoogle(env.GOOGLE_CLIENT_ID);
+  const google = deps.google || realGoogle(env);
+  const mail = deps.mail || realMail(google);
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -61,6 +52,7 @@ export function createApp(deps) {
   }));
   app.use(readOnlyGuard(env));
   app.use(loadUser(pool));
+  app.use('/auth/google-mail', googleMailRoutes({ pool, google, env }));
   app.use('/auth', authRoutes({ pool, google, env, now: deps.now }));
 
   app.use('/api', publicBrandingRoutes({ pool }));
@@ -68,6 +60,7 @@ export function createApp(deps) {
   api.use(requireUser);
   api.use(settingsRoutes({ pool })); // own role checks; observers may save their prefs
   api.use(writersOnly);
+  api.use(inboxRoutes({ pool, mail }));
   api.use(storeRoutes({ pool, shopifyFetch: deps.shopifyFetch || fetch }));
   app.locals.api = api;
   if (deps.mountApi) deps.mountApi(api, { pool, env, deps });
