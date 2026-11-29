@@ -206,3 +206,20 @@ table.list th, table.list td { text-align: left; padding: 8px; border-bottom: 1p
 .chargebacks .tabs { margin: 8px 0 12px; flex-wrap: wrap; }
 .chargebacks .row .input { width: auto; }
 td.clip { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Refunds + chargeback amounts */
+.refund-form { display: grid; gap: 8px; margin-top: 8px; }
+.refunds .x, .dnotes .x { border: 0; background: none; cursor: pointer; color: var(--mut); font-size: 1rem; }
+.cb-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+.cb-sum > div { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; display: grid; font-size: .85rem; }
+.cb-sum b.won { color: #0b5d1e; }
+.cb-sum b.lost { color: #9b1c1c; }
+:root[data-theme=dark] .cb-sum b.won { color: #8fe0a0; }
+:root[data-theme=dark] .cb-sum b.lost { color: #f6a5a5; }
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+
+.rf-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rf-line .rf-reason { flex: 1; min-width: 0; }
+.rf-line .x { margin-left: auto; }
+.rf-amount { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; }
+.refund-form h4 { margin: 8px 0 0; font-size: .9rem; }

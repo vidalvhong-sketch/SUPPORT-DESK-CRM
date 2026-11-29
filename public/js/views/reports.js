@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { h, mount } from '../dom.js';
 import { S, T } from '../state.js';
 import { statusLabel, money } from '../disputes.js';
+import { fmtTotals, reasonLabel } from '../refunds.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}, ...kids) => {
@@ -14,7 +15,7 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
 const dur = (m) => (m === null || m === undefined ? '-' : m < 60 ? `${m} min` : m < 1440 ? `${(m / 60).toFixed(1)} h` : `${(m / 1440).toFixed(1)} days`);
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
-const PRESETS = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['month', 'This month'], ['custom', 'Custom']];
+const PRESETS = [['1', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['month', 'This month'], ['custom', 'Custom']];
 const state = { preset: '30', from: '', to: '', storeId: '', asTable: false };
 
 function rangeFor(preset) {
@@ -35,7 +36,7 @@ export async function renderReports() {
     const p = new URLSearchParams({ from: state.from, to: state.to, tz: tz(), ...(state.storeId ? { storeId: state.storeId } : {}) });
     d = await api('GET', `/api/reports?${p}`);
   } catch { mount(body, h('div', { class: 'empty' }, 'Could not load the report. Check the dates.')); return; }
-  mount(body, tiles(d), volume(d), chargebackSection(d), agentTable(d), h('div', { class: 'grid2' }, storeTable(d), channelTable(d)), csatList(d));
+  mount(body, tiles(d), volume(d), refundSection(d), chargebackSection(d), agentTable(d), h('div', { class: 'grid2' }, storeTable(d), channelTable(d)), csatList(d));
 }
 
 // One row of filters above everything: date range + store.
@@ -166,9 +167,80 @@ function chargebackSection(d) {
       tile('Cases opened', String(x.opened)),
       tile('Won', String(x.won), x.amountWon ? `${money(x.amountWon)} kept` : null),
       tile('Lost or refunded', String(x.lost + x.accepted), x.amountLost ? `${money(x.amountLost)} lost` : null),
+      tile('Pending amount', money(x.amountPending), 'disputed, still open'),
       tile('Win rate', x.winRatePct === null ? '-' : `${x.winRatePct}%`, 'won ÷ (won + lost)'),
       tile('Open now', String(open.reduce((n, [, v]) => n + v, 0)), open.map(([k, v]) => `${v} ${statusLabel(k).toLowerCase()}`).join(' · ') || 'none')),
     x.dueSoon.length ? h('div', {}, h('h4', {}, 'Evidence due in the next 3 days'),
       h('ul', { class: 'ratings' }, x.dueSoon.map((c) => h('li', {}, h('b', {}, c.dueDate), ' ', h('a', { href: `#ticket-${c.ticketId}` }, c.subject || `Ticket ${c.ticketId}`),
         h('span', { class: 'muted' }, ` · ${statusLabel(c.status)} · ${money(c.amount, c.currency)}`))))) : null);
 }
+
+// Refunds logged on tickets: today, the range, per day (chart + table), per agent / store / reason.
+function refundSection(d) {
+  const x = d.refunds;
+  if (!x) return null;
+  const main = Object.entries(x.total).sort((a, b) => b[1] - a[1])[0]?.[0] || 'USD';
+  const days = d.daily.map((dd) => ({ day: dd.day, v: (x.daily.find((r) => r.day === dd.day && r.currency === main) || {}).amount || 0,
+    n: (x.daily.find((r) => r.day === dd.day && r.currency === main) || {}).count || 0 }));
+  const wrap = h('section', { class: 'card viz-root' });
+  const toggle = h('button', { class: 'btn', type: 'button' });
+  const area = h('div', {});
+  let asTable = false;
+  const draw = () => {
+    toggle.textContent = asTable ? 'Show as chart' : 'Show as table';
+    mount(area, asTable
+      ? h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Day'), h('th', {}, `Refunded (${main})`), h('th', {}, 'Refunds'))),
+        h('tbody', {}, days.map((r) => h('tr', {}, h('td', {}, r.day), h('td', {}, r.v.toFixed(2)), h('td', {}, String(r.n)))))))
+      : singleBars(days, main));
+  };
+  toggle.onclick = () => { asTable = !asTable; draw(); };
+  draw();
+  const table = (title, cols, rows) => h('div', {}, h('h4', {}, title), rows.length ? h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, cols.map((c) => h('th', {}, c)))),
+    h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, c)))))) : h('p', { class: 'muted' }, 'None.'));
+  mount(wrap,
+    h('div', { class: 'row' }, h('h3', {}, 'Refunds'), h('span', { class: 'spacer' }), toggle),
+    h('div', { class: 'tiles' },
+      tile('Refunded today', fmtTotals(x.today)),
+      tile('Refunded in range', fmtTotals(x.total), `${x.count} refund${x.count === 1 ? '' : 's'}`),
+      tile('Store credit in range', fmtTotals(x.storeCredit), 'not money back')),
+    h('h4', {}, `Refunded per day (${main})`), area,
+    h('div', { class: 'grid3' },
+      table('By agent', ['Agent', 'Amount', 'Refunds'], x.byAgent.map((r) => [r.name || 'Agent', `${r.amount.toFixed(2)} ${r.currency}`, String(r.count)])),
+      table(`By ${T().lower}`, [T().one, 'Amount', 'Refunds'], x.byStore.map((r) => [r.name || '-', `${r.amount.toFixed(2)} ${r.currency}`, String(r.count)])),
+      table('By reason', ['Reason', 'Amount', 'Refunds'], x.byReason.map((r) => [reasonLabel(r.reason), `${r.amount.toFixed(2)} ${r.currency}`, String(r.count)]))));
+  return wrap;
+}
+
+// One series per day: thin bars, rounded tops, hover shows the day's total.
+function singleBars(days, currency) {
+  const W = 760; const H = 180; const L = 44; const B = 24; const T0 = 8;
+  const max = Math.max(1, ...days.map((x) => x.v));
+  const step = niceStep(max / 4); const top = step * 4;
+  const slot = (W - L) / Math.max(1, days.length);
+  const bw = Math.max(2, Math.min(18, slot - 4));
+  const y = (v) => T0 + (H - T0 - B) * (1 - v / top);
+  const tip = h('div', { class: 'tip', hidden: true, role: 'status' });
+  const labelEvery = Math.ceil(days.length / 8);
+  const chart = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': `Refunded per day in ${currency}` },
+    [0, 1, 2, 3, 4].map((i) => svg('g', {}, svg('line', { class: 'grid', x1: L, x2: W, y1: y(step * i), y2: y(step * i) }),
+      svg('text', { class: 'ax', x: L - 6, y: y(step * i) + 4, 'text-anchor': 'end' }, fmtAxis(step * i)))),
+    days.map((x, i) => {
+      const cx = L + slot * i + slot / 2; const x0 = cx - bw / 2;
+      const yt = y(x.v); const hgt = H - B - yt; const r = Math.min(4, bw / 2, hgt);
+      return svg('g', {},
+        x.v ? svg('path', { class: 's1', d: `M${x0},${H - B} V${yt + r} Q${x0},${yt} ${x0 + r},${yt} H${x0 + bw - r} Q${x0 + bw},${yt} ${x0 + bw},${yt + r} V${H - B} Z` }) : null,
+        i % labelEvery === 0 ? svg('text', { class: 'ax', x: cx, y: H - 6, 'text-anchor': 'middle' }, x.day.slice(5).replace('-', '/')) : null,
+        svg('rect', { class: 'hit', x: L + slot * i, y: T0, width: slot, height: H - T0 - B }));
+    }));
+  chart.querySelectorAll('.hit').forEach((r, i) => {
+    r.addEventListener('mouseenter', () => { const x = days[i]; tip.textContent = `${x.day} · ${x.v.toFixed(2)} ${currency} · ${x.n} refund${x.n === 1 ? '' : 's'}`; tip.hidden = false; tip.style.left = `${((L + slot * i + slot / 2) / W) * 100}%`; r.classList.add('on'); });
+    r.addEventListener('mouseleave', () => { tip.hidden = true; r.classList.remove('on'); });
+  });
+  return h('div', { class: 'chart-wrap' }, chart, tip);
+}
+function niceStep(raw) {
+  if (raw <= 1) return 1;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw);
+}
+const fmtAxis = (v) => (v >= 1000 ? `${(v / 1000).toFixed(v % 1000 ? 1 : 0)}k` : String(Math.round(v)));

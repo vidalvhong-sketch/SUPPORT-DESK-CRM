@@ -17,6 +17,7 @@ import { createEventHub } from './events.js';
 import { csatRoutes } from './csat/routes.js';
 import { reportsRoutes } from './reports/routes.js';
 import { disputeRoutes } from './disputes/routes.js';
+import { refundRoutes } from './refunds/routes.js';
 import multer from 'multer';
 import { sendReply, SendError } from './mail/send.js';
 import { ticketRoutes } from './tickets/routes.js';
@@ -119,6 +120,7 @@ export function createApp(deps) {
   api.use(ticketRoutes({ pool }));
   api.use(presenceRoutes({ pool }));
   api.use(attachmentRoutes({ pool }));
+  api.use(refundRoutes({ pool }));
   api.use(macroRoutes({ pool }));
   const ai = deps.ai || realAi({ apiKey: env.ANTHROPIC_API_KEY, model: env.ANTHROPIC_MODEL || 'claude-sonnet-5-5' });
   api.use(replyDeskRoutes({ pool, ai, shopifyFetch: deps.shopifyFetch || fetch, now: deps.now }));

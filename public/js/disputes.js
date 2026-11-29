@@ -36,6 +36,8 @@ export function disputePanel(ticketId) {
       reason: h('select', { class: 'input', disabled: !edit }, DREASON.map(([v, l]) => h('option', { value: v, selected: v === (c.reason || '') }, l))),
       dueDate: h('input', { class: 'input', type: 'date', value: c.dueDate || '', disabled: !edit }),
       orderName: h('input', { class: 'input', value: c.orderName || '', disabled: !edit, placeholder: '#1234' }),
+      amountWon: h('input', { class: 'input', inputmode: 'decimal', value: c.amountWon ?? '', disabled: !edit, placeholder: 'filled when won' }),
+      amountLost: h('input', { class: 'input', inputmode: 'decimal', value: c.amountLost ?? '', disabled: !edit, placeholder: 'incl. fees' }),
     };
     const field = (label, el) => h('label', { class: 'field' }, label, el);
     const save = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
@@ -44,14 +46,15 @@ export function disputePanel(ticketId) {
       save.disabled = true;
       try {
         await api('PUT', `/api/tickets/${ticketId}/dispute`, { status: f.status.value, amount: f.amount.value.trim(), currency: f.currency.value.trim().toUpperCase(),
-          reason: f.reason.value, dueDate: f.dueDate.value, orderName: f.orderName.value });
+          reason: f.reason.value, dueDate: f.dueDate.value, orderName: f.orderName.value, amountWon: f.amountWon.value.trim(), amountLost: f.amountLost.value.trim() });
         toast('Chargeback saved.'); draw();
       } catch (x) {
-        const L = { amount: 'Amount must be a number like 59.99.', currency: 'Currency is 3 letters, like USD.', dueDate: 'Check the deadline date.' };
+        const L = { amount: 'Amount must be a number like 59.99.', amountWon: 'Amount won must be a number like 59.99.', amountLost: 'Amount lost must be a number like 15.00.', currency: 'Currency is 3 letters, like USD.', dueDate: 'Check the deadline date.' };
         toast(L[x.data?.field] || errText(x)); save.disabled = false;
       }
     } }, field('Status', f.status), h('div', { class: 'grid2' }, field('Amount', f.amount), field('Currency', f.currency)), field('Reason', f.reason),
-    h('div', { class: 'grid2' }, field('Evidence deadline', f.dueDate), field('Order', f.orderName)), edit ? save : null);
+    h('div', { class: 'grid2' }, field('Evidence deadline', f.dueDate), field('Order', f.orderName)),
+    h('div', { class: 'grid2' }, field('Amount won', f.amountWon), field('Amount lost', f.amountLost)), edit ? save : null);
 
     const note = h('textarea', { class: 'input', rows: '3', placeholder: 'What you did, what you sent, what you are waiting for…', 'aria-label': 'Chargeback note' });
     const addNote = edit ? h('form', { class: 'dnote', onsubmit: async (e) => {
@@ -61,6 +64,10 @@ export function disputePanel(ticketId) {
     } }, note, h('button', { class: 'btn', type: 'submit' }, 'Add chargeback note')) : null;
 
     mount(box, h('div', { class: 'row' }, h('h3', {}, 'Chargeback'), h('span', { class: 'spacer' }), statusBadge(c.status)),
+      h('div', { class: 'cb-sum' },
+        h('div', {}, h('span', { class: 'muted' }, 'Pending'), h('b', {}, ['won', 'lost', 'accepted'].includes(c.status) ? '-' : money(c.amount, c.currency))),
+        h('div', {}, h('span', { class: 'muted' }, 'Won'), h('b', { class: 'won' }, money(c.amountWon, c.currency))),
+        h('div', {}, h('span', { class: 'muted' }, 'Lost'), h('b', { class: 'lost' }, money(c.amountLost, c.currency)))),
       c.dueDate && !['won', 'lost', 'accepted'].includes(c.status) ? h('p', { class: `due ${dueClass(c.dueDate)}` }, `Evidence due ${c.dueDate}`) : null,
       form,
       h('h4', {}, 'Chargeback notes'),
