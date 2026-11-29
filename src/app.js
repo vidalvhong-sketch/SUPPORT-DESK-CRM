@@ -95,6 +95,11 @@ export function createApp(deps) {
         if (clash) return res.status(409).json({ error: 'collision', by: clash.by, at: clash.created_at });
       }
       const r = await sendReply({ pool, mail, env }, { ticketId: Number(req.params.id), userId: req.user.id, body: req.body?.body, close, clientId: req.user.client_id, attachments });
+      const qaCheckId = Number(req.body?.qaCheckId);
+      if (Number.isInteger(qaCheckId) && qaCheckId > 0) {
+        await pool.query(`update policy_checks set message_id=$4, outcome=case when result->>'verdict'='review' then 'sent_with_issues' else 'sent' end
+          where id=$1 and client_id=$2 and ticket_id=$3 and kind='qa' and message_id is null`, [qaCheckId, req.user.client_id, Number(req.params.id), r.messageId]);
+      }
       res.json(r);
     } catch (e) {
       if (e instanceof SendError) return res.status({ empty: 400, not_found: 404, no_inbox: 409 }[e.code]).json({ error: e.code });

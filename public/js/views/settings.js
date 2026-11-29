@@ -34,9 +34,11 @@ function branding() {
   const kind = h('select', { class: 'input' },
     h('option', { value: 'ecommerce', selected: S.branding.businessType !== 'general' }, 'E-commerce (stores + Shopify)'),
     h('option', { value: 'general', selected: S.branding.businessType === 'general' }, 'General business (inboxes only, no Shopify)'));
+  const qa = h('input', { type: 'checkbox', checked: S.branding.replyQa !== false });
   const submit = async (e) => {
     e.preventDefault();
     const fd = new FormData();
+    fd.append('replyQa', String(qa.checked));
     fd.append('companyName', name.value); fd.append('accent', accent.value.toUpperCase()); fd.append('businessType', kind.value);
     if (logo.files[0]) fd.append('logo', logo.files[0]);
     if (bg.files[0]) fd.append('background', bg.files[0]);
@@ -46,6 +48,7 @@ function branding() {
   };
   return h('form', { onsubmit: submit }, h('section', {}, h('h2', {}, 'Company branding'),
     h('div', { class: 'grid2' }, field('Company name', name), field('Business type', kind), field('Accent colour', accent), field('Logo', logo), field('Background picture', bg)),
+    h('label', { class: 'row' }, qa, 'Check every reply with AI before it is sent (policy, order facts, tone)'),
     h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Save branding'))));
 }
 

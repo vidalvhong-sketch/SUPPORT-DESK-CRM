@@ -38,3 +38,24 @@ export async function getDraft(ai, { storeName, policies, facts, guidance, custo
   const prompt = `Store: ${storeName}\nCustomer first name: ${customerFirstName || 'there'}\nSign off as: ${agentName || 'Support Team'}\n\nStore policies:\n${policyText(policies || []) || 'None provided. Do not promise refunds, replacements or discounts.'}\n\nOrder facts (from Shopify, authoritative):\n${factsBlock(facts)}\n\nPolicy guidance: ${guidance.applies} Recommended action: ${guidance.recommendedAction}\n\nCustomer's latest message:\n"""\n${String(customerMessage).slice(0, 8000)}\n"""\n\nWrite the reply body only, no subject line.`;
   return String(await ai.complete({ system, prompt, json: false })).trim();
 }
+
+const ISSUE_TYPES = ['policy', 'facts', 'promise', 'missing', 'tone', 'other'];
+
+// After-reply QA: checks an agent's reply before it is sent.
+export async function reviewReply(ai, { storeName, policies, facts, customerMessage, reply }) {
+  const system = 'You are a strict quality reviewer for customer support replies. Check the agent reply against the store policies and the order facts. Flag only real problems: policy breaches, wrong or invented facts (order numbers, dates, amounts, tracking), promises the policies do not allow, unanswered customer questions, and rude or unprofessional tone. Reply with only a JSON object.';
+  const prompt = `Store: ${storeName}\n\nStore policies:\n${policyText(policies || []) || 'None provided. Flag any refund, replacement or discount promise.'}\n\nOrder facts (from Shopify, authoritative):\n${factsBlock(facts)}\n\nCustomer's latest message:\n"""\n${String(customerMessage).slice(0, 8000)}\n"""\n\nAgent's reply (not sent yet):\n"""\n${String(reply).slice(0, 8000)}\n"""\n\nReturn JSON: {"verdict": "pass"|"review", "summary": one short sentence, "issues": [{"type": "policy"|"facts"|"promise"|"missing"|"tone", "text": one sentence the agent can act on, "policySection": section name or null}]}. Use "pass" with an empty list when the reply is fine.`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const out = await ai.complete({ system, prompt, json: true });
+    try {
+      const j = JSON.parse(String(out).replace(/^```(?:json)?\s*|\s*```$/g, ''));
+      if (!['pass', 'review'].includes(j.verdict) || !Array.isArray(j.issues)) continue;
+      const issues = j.issues.filter((i) => i && typeof i.text === 'string' && i.text.trim()).slice(0, 8).map((i) => ({
+        type: ISSUE_TYPES.includes(i.type) ? i.type : 'other', text: i.text.trim().slice(0, 400),
+        ...(typeof i.policySection === 'string' && i.policySection ? { policySection: i.policySection } : {}),
+      }));
+      return { verdict: issues.length ? 'review' : 'pass', issues, summary: typeof j.summary === 'string' ? j.summary.slice(0, 300) : '' };
+    } catch { /* retry */ }
+  }
+  return { verdict: 'unavailable', issues: [], summary: 'The AI check could not read this reply.' };
+}
