@@ -1,7 +1,7 @@
 import { api } from './api.js';
 import { h, mount } from './dom.js';
 import { applyPrefs, applyBranding } from './prefs.js';
-import { S } from './state.js';
+import { S, T } from './state.js';
 import { renderQueue } from './views/queue.js';
 import { renderSettings } from './views/settings.js';
 import { renderIntegrations } from './views/integrations.js';
@@ -22,9 +22,9 @@ export function renderNav() {
   const go = (v) => () => { S.view = v; S.page = 1; S.selId = null; location.hash = '#queue'; renderQueue(); renderNav(); };
   mount(nav,
     VIEWS.map(([k, l]) => h('button', { class: 'nv' + (inQueue && S.view === k ? ' on' : ''), type: 'button', onclick: go(k) }, h('span', {}, l), h('b', {}, S.counts[k] ?? ''))),
-    h('div', { class: 'nh' }, 'Store'),
-    h('select', { class: 'input', 'aria-label': 'Store filter', onchange: (e) => { S.storeId = e.target.value; S.page = 1; refreshCounts(); renderQueue(); } },
-      h('option', { value: '' }, 'All stores'), S.stores.map((s) => h('option', { value: s.id, selected: String(s.id) === String(S.storeId) }, s.name))),
+    h('div', { class: 'nh' }, T().one),
+    h('select', { class: 'input', 'aria-label': `${T().one} filter`, onchange: (e) => { S.storeId = e.target.value; S.page = 1; refreshCounts(); renderQueue(); } },
+      h('option', { value: '' }, T().all), S.stores.map((s) => h('option', { value: s.id, selected: String(s.id) === String(S.storeId) }, s.name))),
     h('div', { class: 'nh' }, 'Channel'),
     h('select', { class: 'input', 'aria-label': 'Channel filter', onchange: (e) => { S.channel = e.target.value; S.page = 1; refreshCounts(); renderQueue(); } },
       CHANNELS.map(([k, l]) => h('option', { value: k, selected: k === S.channel }, l))),

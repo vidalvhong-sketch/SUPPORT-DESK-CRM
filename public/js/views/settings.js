@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { h, mount } from '../dom.js';
 import { applyPrefs } from '../prefs.js';
-import { S, toast, errText, isAdmin } from '../state.js';
+import { S, toast, errText, isAdmin, T } from '../state.js';
 import { reloadBasics } from '../app.js';
 
 const DEFAULT_SECTIONS = ['Refunds', 'Shipping', 'Subscriptions', 'Exchanges'];
@@ -31,17 +31,21 @@ function branding() {
   const accent = h('input', { class: 'input', type: 'color', value: S.branding.accent });
   const logo = h('input', { class: 'input', type: 'file', accept: 'image/png,image/jpeg,image/webp' });
   const bg = h('input', { class: 'input', type: 'file', accept: 'image/png,image/jpeg,image/webp' });
+  const kind = h('select', { class: 'input' },
+    h('option', { value: 'ecommerce', selected: S.branding.businessType !== 'general' }, 'E-commerce (stores + Shopify)'),
+    h('option', { value: 'general', selected: S.branding.businessType === 'general' }, 'General business (inboxes only, no Shopify)'));
   const submit = async (e) => {
     e.preventDefault();
     const fd = new FormData();
-    fd.append('companyName', name.value); fd.append('accent', accent.value.toUpperCase());
+    fd.append('companyName', name.value); fd.append('accent', accent.value.toUpperCase()); fd.append('businessType', kind.value);
     if (logo.files[0]) fd.append('logo', logo.files[0]);
     if (bg.files[0]) fd.append('background', bg.files[0]);
-    try { await api('PUT', '/api/branding', fd); await reloadBasics(); toast('Branding saved.'); }
+    const changedKind = kind.value !== (S.branding.businessType || 'ecommerce');
+    try { await api('PUT', '/api/branding', fd); if (changedKind) { location.reload(); return; } await reloadBasics(); toast('Branding saved.'); }
     catch (x) { toast(x.data?.field === 'logo' || x.data?.field === 'background' ? 'Images must be PNG, JPG or WebP (logo up to 2 MB, background up to 5 MB).' : errText(x)); }
   };
   return h('form', { onsubmit: submit }, h('section', {}, h('h2', {}, 'Company branding'),
-    h('div', { class: 'grid2' }, field('Company name', name), field('Accent colour', accent), field('Logo', logo), field('Background picture', bg)),
+    h('div', { class: 'grid2' }, field('Company name', name), field('Business type', kind), field('Accent colour', accent), field('Logo', logo), field('Background picture', bg)),
     h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Save branding'))));
 }
 
@@ -76,26 +80,26 @@ function macros() {
   const list = h('div', {});
   const draw = async () => {
     const { macros: ms } = await api('GET', '/api/macros');
-    const storeName = (id) => S.stores.find((s) => s.id === id)?.name || 'All stores';
+    const storeName = (id) => S.stores.find((s) => s.id === id)?.name || T().all;
     mount(list, ms.length ? h('table', { class: 'list' }, h('tbody', {}, ms.map((m) => h('tr', {}, h('td', {}, h('b', {}, m.name), h('div', { class: 'muted' }, m.body.slice(0, 140))), h('td', {}, storeName(m.storeId)),
       h('td', {}, h('button', { class: 'btn', type: 'button', onclick: async () => { await api('DELETE', `/api/macros/${m.id}`); draw(); } }, 'Delete')))))) : h('p', { class: 'muted' }, 'No macros yet.'));
   };
   const name = h('input', { class: 'input', required: true, placeholder: 'Macro name' });
-  const store = h('select', { class: 'input' }, h('option', { value: '' }, 'All stores'), S.stores.map((s) => h('option', { value: s.id }, s.name)));
+  const store = h('select', { class: 'input' }, h('option', { value: '' }, T().all), S.stores.map((s) => h('option', { value: s.id }, s.name)));
   const body = h('textarea', { class: 'input', required: true, placeholder: 'Hi {{first_name}},\n\n…\n\n{{agent}}' });
   const add = h('form', { onsubmit: async (e) => {
     e.preventDefault();
     try { await api('POST', '/api/macros', { name: name.value, body: body.value, storeId: store.value ? Number(store.value) : null }); name.value = ''; body.value = ''; draw(); }
     catch (x) { toast(errText(x)); }
-  } }, h('div', { class: 'grid2' }, field('Name', name), field('Store', store)), field('Text', body), h('button', { class: 'btn primary', type: 'submit' }, 'Add macro'));
+  } }, h('div', { class: 'grid2' }, field('Name', name), field(T().one, store)), field('Text', body), h('button', { class: 'btn primary', type: 'submit' }, 'Add macro'));
   sec.append(list, add);
   draw();
   return sec;
 }
 
 function policies() {
-  const sec = h('section', {}, h('h2', {}, 'Store policies'), h('p', { class: 'muted' }, 'The Reply Desk checks customer messages and AI drafts against these rules.'));
-  if (!S.stores.length) { sec.append(h('p', { class: 'muted' }, 'Add a store on the Integrations page first.')); return sec; }
+  const sec = h('section', {}, h('h2', {}, `${T().one} policies`), h('p', { class: 'muted' }, 'The Reply Desk checks customer messages and AI drafts against these rules.'));
+  if (!S.stores.length) { sec.append(h('p', { class: 'muted' }, `Add ${T().lower === 'store' ? 'a store' : 'an inbox'} on the Integrations page first.`)); return sec; }
   const store = h('select', { class: 'input', onchange: () => load() }, S.stores.map((s) => h('option', { value: s.id }, s.name)));
   const box = h('div', { class: 'grid2' });
   let rows = [];
@@ -112,7 +116,7 @@ function policies() {
     try { await api('PUT', `/api/stores/${store.value}/policies`, { sections: rows.filter((r) => r.section.trim() && r.body.trim()) }); toast('Policies saved.'); load(); }
     catch (x) { toast(errText(x)); }
   };
-  sec.append(field('Store', store), box, h('div', { class: 'row' },
+  sec.append(field(T().one, store), box, h('div', { class: 'row' },
     h('button', { class: 'btn', type: 'button', onclick: () => { rows.push({ section: 'New section', body: '' }); draw(); } }, 'Add section'),
     h('button', { class: 'btn primary', type: 'button', onclick: save }, 'Save policies')));
   load();

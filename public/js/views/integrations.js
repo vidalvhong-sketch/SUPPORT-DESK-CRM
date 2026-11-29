@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { h, mount, when } from '../dom.js';
-import { S, toast, errText } from '../state.js';
+import { S, toast, errText, isEcom, T } from '../state.js';
 import { reloadBasics } from '../app.js';
 
 const field = (label, el) => h('label', { class: 'field' }, label, el);
@@ -13,8 +13,8 @@ export async function renderIntegrations() {
   const { inboxes } = await api('GET', '/api/inboxes');
   const inboxFor = (id) => inboxes.find((i) => i.storeId === id);
   mount(page,
-    h('section', {}, h('h2', {}, 'Stores'), h('p', { class: 'muted' }, 'Each store connects its Shopify admin (read-only) and one support inbox.'),
-      S.stores.length ? S.stores.map((s) => storeCard(s, inboxFor(s.id))) : h('p', { class: 'muted' }, 'No stores yet.')),
+    h('section', {}, h('h2', {}, T().many), h('p', { class: 'muted' }, isEcom() ? 'Each store has its own support email (forwarded in) and can optionally connect its Shopify admin (read-only).' : 'Each inbox is a team or brand email (Support, Sales, Billing…) forwarded into the desk. Tickets from every inbox land in one queue.'),
+      S.stores.length ? S.stores.map((s) => storeCard(s, inboxFor(s.id))) : h('p', { class: 'muted' }, `No ${T().many.toLowerCase()} yet.`)),
     addStore(),
     h('section', {}, h('h2', {}, 'Coming in the next phase'), h('p', { class: 'muted' }, 'Twilio phone, Outlook sign-in, Chargeblast alerts, Slack and webhooks for Zapier.')));
 }
@@ -29,14 +29,14 @@ function storeCard(s, inbox) {
   const imapBox = h('div', {});
   const shopBox = h('div', {});
   return h('div', { class: 'card' },
-    h('div', { class: 'row' }, h('h3', {}, s.name), h('span', { class: 'muted' }, s.shopDomain || ''), h('span', { class: 'spacer' }), s.hasShopify ? test : null,
+    h('div', { class: 'row' }, h('h3', {}, s.name), h('span', { class: 'muted' }, isEcom() ? (s.shopDomain || '') : ''), h('span', { class: 'spacer' }), isEcom() && s.hasShopify ? test : null,
       h('button', { class: 'btn', type: 'button', onclick: async (e) => {
         const b = e.currentTarget;
         if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Click again to remove'; setTimeout(() => { b.dataset.armed = ''; b.textContent = 'Remove'; }, 4000); return; }
-        try { await api('DELETE', `/api/stores/${s.id}`); await reloadBasics(); renderIntegrations(); } catch (x) { toast('This store has tickets, so it cannot be removed.'); }
+        try { await api('DELETE', `/api/stores/${s.id}`); await reloadBasics(); renderIntegrations(); } catch (x) { toast(`This ${T().lower} has tickets, so it cannot be removed.`); }
       } }, 'Remove')),
     result,
-    h('div', { class: 'row' }, h('b', {}, 'Shopify: '), s.hasShopify ? h('span', {}, 'connected') : h('span', { class: 'muted' }, 'not connected'),
+    !isEcom() ? null : h('div', { class: 'row' }, h('b', {}, 'Shopify: '), s.hasShopify ? h('span', {}, 'connected') : h('span', { class: 'muted' }, 'not connected'),
       h('button', { class: 'btn', type: 'button', onclick: () => mount(shopBox, shopifyForm(s)) }, s.hasShopify ? 'Change Shopify keys' : 'Connect Shopify')),
     shopBox,
     forwardingBlock(s, inbox),
@@ -58,7 +58,7 @@ function forwardingBlock(s, inbox) {
   return h('div', { class: 'card' },
     h('div', { class: 'row' }, h('b', {}, 'Forward support emails to: '),
       s.forwardAddress ? [h('code', {}, s.forwardAddress), copy] : h('span', { class: 'muted' }, 'set INBOUND_DOMAIN in Railway to get this store’s address')),
-    h('p', { class: 'muted' }, 'Set the store’s support mailbox (Gmail, Zoho, Outlook…) to auto-forward every email to this address. New emails appear as tickets within seconds. Gmail sends a confirmation code first: it will arrive here as a ticket.'),
+    h('p', { class: 'muted' }, `Set the ${T().lower}’s mailbox (Gmail, Zoho, Outlook…) to auto-forward every email to this address. New emails appear as tickets within seconds. Gmail sends a confirmation code first: it will arrive here as a ticket.`),
     h('div', { class: 'row' }, h('b', {}, 'Reply settings: '), h('span', { class: inbox?.provider === 'forward' ? '' : 'muted' }, replies),
       h('button', { class: 'btn', type: 'button', onclick: () => mount(replyBox, replyForm(s, inbox)) }, inbox?.provider === 'forward' ? 'Change' : 'Set up replies')),
     replyBox);
@@ -77,7 +77,7 @@ function replyForm(s, inbox) {
     e.preventDefault();
     try { await api('POST', '/api/inboxes/forward', { storeId: s.id, ...Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value])) }); toast('Reply settings saved.'); renderIntegrations(); }
     catch (x) { toast(x.data?.error === 'login_failed' ? 'Could not log in to that mail server. Check the username, app password and server.' : errText(x)); }
-  } }, h('p', { class: 'muted' }, 'The store’s own mailbox sends the replies, so customers see the store’s address. For Gmail use smtp.gmail.com, port 465 and a Google app password.'),
+  } }, h('p', { class: 'muted' }, `The ${T().lower}’s own mailbox sends the replies, so customers see its own address. For Gmail use smtp.gmail.com, port 465 and a Google app password.`),
   h('div', { class: 'grid2' }, field('Reply-from address', f.address), field('Username', f.username), field('App password', f.password),
     field('SMTP server', f.smtpHost), field('SMTP port', f.smtpPort)),
   h('button', { class: 'btn primary', type: 'submit' }, 'Test and save'));
@@ -120,14 +120,15 @@ function shopifyForm(s) {
 }
 
 function addStore() {
-  const f = { name: h('input', { class: 'input', required: true }), ...shopifyFields(), signature: h('textarea', { class: 'input', placeholder: 'Email signature for this store' }) };
+  const ecom = isEcom();
+  const f = { name: h('input', { class: 'input', required: true, placeholder: ecom ? '' : 'e.g. Support, Sales, Billing' }), ...(ecom ? shopifyFields() : {}), signature: h('textarea', { class: 'input', placeholder: 'Email signature for replies' }) };
   return h('form', { onsubmit: async (e) => {
     e.preventDefault();
-    try { await api('POST', '/api/stores', values(f)); await reloadBasics(); toast('Store added. Copy its forwarding address below.'); renderIntegrations(); }
+    try { await api('POST', '/api/stores', values(f)); await reloadBasics(); toast(`${T().one} added. Copy its forwarding address below.`); renderIntegrations(); }
     catch (x) { toast(storeErr(x)); }
-  } }, h('section', {}, h('h2', {}, 'Add a store'),
-    h('p', { class: 'muted' }, 'Only the name is required. You can connect Shopify now or later.'),
-    h('div', { class: 'grid2' }, h('label', { class: 'field' }, 'Store name', f.name), ...shopifyInputs(f)),
-    shopifyHelp(),
-    h('label', { class: 'field' }, 'Signature', f.signature), h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Add store'))));
+  } }, h('section', {}, h('h2', {}, `Add ${ecom ? 'a store' : 'an inbox'}`),
+    ecom ? h('p', { class: 'muted' }, 'Only the name is required. You can connect Shopify now or later.') : null,
+    h('div', { class: 'grid2' }, h('label', { class: 'field' }, `${T().one} name`, f.name), ...(ecom ? shopifyInputs(f) : [])),
+    ecom ? shopifyHelp() : null,
+    h('label', { class: 'field' }, 'Signature', f.signature), h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, `Add ${T().lower}`))));
 }

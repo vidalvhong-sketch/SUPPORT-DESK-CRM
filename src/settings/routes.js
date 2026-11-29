@@ -11,9 +11,9 @@ const ROLES = ['admin', 'agent', 'observer'];
 export function publicBrandingRoutes({ pool }) {
   const r = express.Router();
   r.get('/branding', async (req, res) => {
-    const { rows } = await pool.query('select company_name, accent, logo is not null as has_logo, background is not null as has_bg from branding where client_id=1');
+    const { rows } = await pool.query('select company_name, accent, business_type, logo is not null as has_logo, background is not null as has_bg from branding where client_id=1');
     const b = rows[0];
-    res.json({ companyName: b.company_name, accent: b.accent, hasLogo: b.has_logo, hasBackground: b.has_bg });
+    res.json({ companyName: b.company_name, accent: b.accent, businessType: b.business_type, hasLogo: b.has_logo, hasBackground: b.has_bg });
   });
   for (const kind of ['logo', 'background']) {
     r.get(`/branding/${kind}`, async (req, res) => {
@@ -42,6 +42,10 @@ export function settingsRoutes({ pool }) {
     if (req.body.accent !== undefined) {
       if (!/^#[0-9a-fA-F]{6}$/.test(req.body.accent)) return res.status(400).json({ error: 'invalid', field: 'accent' });
       vals.push(req.body.accent); sets.push(`accent=$${vals.length}`);
+    }
+    if (req.body.businessType !== undefined) {
+      if (!['ecommerce', 'general'].includes(req.body.businessType)) return res.status(400).json({ error: 'invalid', field: 'businessType' });
+      vals.push(req.body.businessType); sets.push(`business_type=$${vals.length}`);
     }
     for (const kind of ['logo', 'background']) {
       const f = req.files?.[kind]?.[0];

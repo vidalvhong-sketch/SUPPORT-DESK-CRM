@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { h, mount, when } from '../dom.js';
-import { S, toast, errText, canWrite } from '../state.js';
+import { S, toast, errText, canWrite, isEcom } from '../state.js';
 
 export async function renderTicket(area, id, onChange) {
   area.dataset.id = String(id);
@@ -53,7 +53,7 @@ function composer(t, isEmail, onChange, id) {
       if (mode === 'note') await api('POST', `/api/tickets/${id}/notes`, { body: text });
       else if (mode === 'reply') {
         const r = await api('POST', `/api/tickets/${id}/reply`, { body: text, close: close.checked });
-        toast(r.mode === 'draft' ? 'Saved as a draft in the store inbox.' : 'Reply sent.');
+        toast(r.mode === 'draft' ? 'Saved as a draft (test mode).' : 'Reply sent.');
       } else {
         await api('POST', `/api/tickets/${id}/log`, { text, direction: mode });
         if (close.checked) await api('PATCH', `/api/tickets/${id}`, { status: 'closed' });
@@ -102,19 +102,19 @@ function policyPanel(id) {
           h('dt', {}, 'Total'), h('dd', {}, `${facts.total} ${facts.currency}`),
           h('dt', {}, 'Status'), h('dd', {}, `${facts.financialStatus} · ${facts.fulfillmentStatus}${facts.refunded ? ' · refunded' : ''}`))
           : facts.lookupFailed?.length ? h('p', { class: 'error' }, `Couldn't reach Shopify for ${facts.lookupFailed.join(', ')}, so order details are not shown.`)
-            : h('p', { class: 'muted' }, 'No Shopify order found for this customer.'),
+            : isEcom() ? h('p', { class: 'muted' }, 'No Shopify order found for this customer.') : null,
         h('p', {}, h('b', {}, guidance.policySection ? `${guidance.policySection}: ` : ''), guidance.applies),
         h('p', {}, h('b', {}, 'Recommended: '), guidance.recommendedAction),
         h('p', { class: 'conf-' + guidance.confidence }, `Confidence: ${guidance.confidence}`));
     } catch (x) { mount(out, h('p', { class: 'error' }, 'Could not check the policy right now.')); }
     btn.disabled = false; btn.textContent = 'Check again';
   } }, 'Check policy');
-  return h('div', { class: 'card' }, h('h3', {}, 'Reply Desk'), h('p', { class: 'muted' }, "Checks the customer's message against this store's policies, using Shopify order data."), btn, out);
+  return h('div', { class: 'card' }, h('h3', {}, 'Reply Desk'), h('p', { class: 'muted' }, isEcom() ? "Checks the customer's message against this store's policies, using Shopify order data." : "Checks the customer's message against this inbox's policies."), btn, out);
 }
 
 function customerPanel(t) {
   const box = h('div', { class: 'card' }, h('h3', {}, 'Customer'), h('b', {}, t.customer.name || 'Unknown'), h('span', { class: 'muted' }, t.customer.email || ''));
-  if (!t.customer.email || t.customer.email.endsWith('@phone.local')) return box;
+  if (!isEcom() || !t.customer.email || t.customer.email.endsWith('@phone.local')) return box;
   const orders = h('div', {}, h('p', { class: 'muted' }, 'Loading Shopify orders…'));
   box.appendChild(orders);
   api('GET', '/api/customers/orders?email=' + encodeURIComponent(t.customer.email)).then(({ results }) => {

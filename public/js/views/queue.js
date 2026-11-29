@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { h, mount, ago } from '../dom.js';
-import { S, canWrite } from '../state.js';
+import { S, canWrite, T } from '../state.js';
 import { renderTicket } from './ticket.js';
 import { refreshCounts } from '../app.js';
 
@@ -79,7 +79,7 @@ function logForm(area) {
   const field = (label, el) => h('label', { class: 'field' }, label, el);
   mount(area, h('form', { class: 'page', onsubmit: submit }, h('section', {},
     h('h2', {}, 'Log a call, chat or SMS'),
-    h('div', { class: 'grid2' }, field('Channel', f.channel), field('Direction', f.direction), field('Store', f.storeId), field('Customer name', f.customerName), field('Phone or email', f.contact), field('Subject', f.subject)),
+    h('div', { class: 'grid2' }, field('Channel', f.channel), field('Direction', f.direction), field(T().one, f.storeId), field('Customer name', f.customerName), field('Phone or email', f.contact), field('Subject', f.subject)),
     field('What was said', f.text),
     h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'submit' }, 'Create ticket'), h('button', { class: 'btn', type: 'button', onclick: () => renderQueue() }, 'Cancel')))));
 }
