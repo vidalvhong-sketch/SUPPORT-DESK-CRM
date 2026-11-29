@@ -59,7 +59,7 @@ export function createApp(deps) {
   }));
   app.use(readOnlyGuard(env));
   app.use(loadUser(pool));
-  app.use('/auth', authRoutes({ pool, google, env }));
+  app.use('/auth', authRoutes({ pool, google, env, now: deps.now }));
 
   const api = express.Router();
   api.use(requireUser, writersOnly);
