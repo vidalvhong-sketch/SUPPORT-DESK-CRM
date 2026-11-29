@@ -1,4 +1,5 @@
-const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+const safe = (s) => (/^[=+\-@\t\r]/.test(s) ? "'" + s : s);
+const q = (v) => '"' + safe(String(v ?? '')).replace(/"/g, '""') + '"';
 export const CSV_HEADER = ['Ticket', 'Store', 'Channel', 'Status', 'Priority', 'Assignee', 'Tags', 'Customer', 'Email', 'Subject', 'Last activity'];
 export function toCsv(tickets) {
   const lines = [CSV_HEADER.map(q).join(',')];

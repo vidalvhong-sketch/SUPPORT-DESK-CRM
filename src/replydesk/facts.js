@@ -3,10 +3,13 @@ const daysBetween = (iso, now) => (iso ? dayIndex(now) - dayIndex(new Date(iso))
 
 export function orderFacts(results, storeId, now) {
   const ok = (results || []).filter((r) => r.ok);
+  const failed = (results || []).filter((r) => !r.ok).map((r) => r.storeName);
+  const own = (results || []).find((r) => r.storeId === storeId);
+  if (own && !own.ok) return { found: false, lookupFailed: failed };
   const newest = (list) => list.flatMap((r) => r.orders.map((o) => ({ ...o, storeName: r.storeName })))
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0];
   const o = newest(ok.filter((r) => r.storeId === storeId)) || newest(ok);
-  if (!o) return { found: false };
+  if (!o) return failed.length ? { found: false, lookupFailed: failed } : { found: false };
   return {
     found: true, storeName: o.storeName, orderName: o.name, orderedAt: o.createdAt, deliveredAt: o.deliveredAt || null,
     daysSinceDelivery: daysBetween(o.deliveredAt, now), daysSinceOrder: daysBetween(o.createdAt, now),
@@ -16,6 +19,7 @@ export function orderFacts(results, storeId, now) {
 }
 
 export function factsBlock(f) {
+  if (!f.found && f.lookupFailed?.length) return `Shopify lookup failed for: ${f.lookupFailed.join(', ')}. Do not state any order details; ask the customer for their order number if it matters.`;
   if (!f.found) return 'No Shopify order found for this customer.';
   return [
     `Store: ${f.storeName}`, `Order: ${f.orderName}`, `Ordered: ${f.orderedAt} (${f.daysSinceOrder} days ago)`,

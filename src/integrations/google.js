@@ -1,20 +1,7 @@
-import crypto from 'node:crypto';
 import { OAuth2Client } from 'google-auth-library';
 import { decrypt } from '../lib/crypto.js';
 
 export const MAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.modify';
-
-export function signState(storeId, secret) {
-  const mac = crypto.createHmac('sha256', secret).update(String(storeId)).digest('base64url');
-  return `${storeId}.${mac}`;
-}
-export function readState(state, secret) {
-  const [id, mac] = String(state || '').split('.');
-  if (!id || !mac) return null;
-  const good = signState(id, secret).split('.')[1];
-  if (mac.length !== good.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(good))) return null;
-  return Number(id);
-}
 
 export function realGoogle(env) {
   const redirect = `${env.PUBLIC_URL}/auth/google-mail/callback`;

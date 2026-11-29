@@ -16,7 +16,10 @@ export async function fetchImap(inbox, { connect = realConnect } = {}) {
   const client = connect(inbox);
   await client.connect();
   const lock = await client.getMailboxLock('INBOX');
-  const after = inbox.sync_cursor ? Number(inbox.sync_cursor) : null;
+  const uv = String(client.mailbox?.uidValidity ?? '0');
+  const [cuv, cuid] = String(inbox.sync_cursor || '').split(':');
+  const after = cuid && cuv === uv ? Number(cuid) : null;
+  const addr = String(inbox.address || '').toLowerCase();
   const messages = [];
   let max = after || 0;
   try {
@@ -27,10 +30,10 @@ export async function fetchImap(inbox, { connect = realConnect } = {}) {
       for await (const msg of client.fetch(wanted, { source: true, uid: true }, { uid: true })) {
         const p = await parseRaw(msg.source);
         const out = p.from.email.toLowerCase() === String(inbox.address || '').toLowerCase();
-        messages.push({ ...p, direction: out ? 'out' : 'in', providerMessageId: `uid-${msg.uid}` });
+        messages.push({ ...p, direction: out ? 'out' : 'in', providerMessageId: `imap:${addr}:${uv}:${msg.uid}` });
         if (msg.uid > max) max = msg.uid;
       }
     }
   } finally { lock.release(); await client.logout(); }
-  return { messages, cursor: max ? String(max) : inbox.sync_cursor || null };
+  return { messages, cursor: max ? `${uv}:${max}` : (after ? inbox.sync_cursor : null) };
 }

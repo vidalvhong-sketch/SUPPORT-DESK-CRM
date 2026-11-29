@@ -6,11 +6,11 @@ export class ShopifyError extends Error {
   constructor(code, message) { super(message || code); this.code = code; }
 }
 
-export async function shopifyQuery(store, query, variables = {}, fetchImpl = fetch) {
+export async function shopifyQuery(store, query, variables = {}, fetchImpl = fetch, { timeoutMs = 8000 } = {}) {
   let res;
   try {
     res = await fetchImpl(`https://${store.shop_domain}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`, {
-      method: 'POST',
+      method: 'POST', signal: AbortSignal.timeout(timeoutMs),
       headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': decrypt(store.shopify_token_enc) },
       body: JSON.stringify({ query, variables }),
     });

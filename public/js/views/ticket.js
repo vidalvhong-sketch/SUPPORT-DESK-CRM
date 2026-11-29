@@ -101,7 +101,8 @@ function policyPanel(id) {
           h('dt', {}, 'Delivered'), h('dd', {}, facts.deliveredAt ? `${when(facts.deliveredAt)} · ${facts.daysSinceDelivery} days ago` : 'Not delivered yet'),
           h('dt', {}, 'Total'), h('dd', {}, `${facts.total} ${facts.currency}`),
           h('dt', {}, 'Status'), h('dd', {}, `${facts.financialStatus} · ${facts.fulfillmentStatus}${facts.refunded ? ' · refunded' : ''}`))
-          : h('p', { class: 'muted' }, 'No Shopify order found for this customer.'),
+          : facts.lookupFailed?.length ? h('p', { class: 'error' }, `Couldn't reach Shopify for ${facts.lookupFailed.join(', ')}, so order details are not shown.`)
+            : h('p', { class: 'muted' }, 'No Shopify order found for this customer.'),
         h('p', {}, h('b', {}, guidance.policySection ? `${guidance.policySection}: ` : ''), guidance.applies),
         h('p', {}, h('b', {}, 'Recommended: '), guidance.recommendedAction),
         h('p', { class: 'conf-' + guidance.confidence }, `Confidence: ${guidance.confidence}`));

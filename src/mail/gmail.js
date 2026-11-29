@@ -23,17 +23,30 @@ export async function fetchGmail(inbox, { getAccessToken, fetchImpl = fetch }) {
   let ids = [];
   let cursor = inbox.sync_cursor;
   let hist = null;
-  if (cursor) hist = await get(fetchImpl, token, `${API}/history?startHistoryId=${encodeURIComponent(cursor)}&historyTypes=messageAdded`);
+  if (cursor) {
+    let page = '';
+    do {
+      const url = `${API}/history?startHistoryId=${encodeURIComponent(cursor)}&historyTypes=messageAdded&maxResults=500${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`;
+      const h = await get(fetchImpl, token, url);
+      if (!h) { hist = null; ids = []; break; }
+      hist = h;
+      for (const rec of h.history || []) for (const a of rec.messagesAdded || []) {
+        const l = a.message.labelIds || [];
+        if (!l.includes('DRAFT') && !l.includes('SPAM')) ids.push(a.message.id);
+      }
+      page = h.nextPageToken || '';
+    } while (page);
+  }
   if (hist) {
-    for (const h of hist.history || []) for (const a of h.messagesAdded || []) {
-      const l = a.message.labelIds || [];
-      if (!l.includes('DRAFT') && !l.includes('SPAM')) ids.push(a.message.id);
-    }
     cursor = hist.historyId || cursor;
   } else {
     const q = encodeURIComponent('in:inbox newer_than:7d');
-    const list = await get(fetchImpl, token, `${API}/messages?q=${q}&maxResults=100`);
-    ids = (list?.messages || []).map((m) => m.id);
+    let page = '';
+    do {
+      const list = await get(fetchImpl, token, `${API}/messages?q=${q}&maxResults=500${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`);
+      ids.push(...(list?.messages || []).map((m) => m.id));
+      page = list?.nextPageToken || '';
+    } while (page);
     cursor = (await get(fetchImpl, token, `${API}/profile`))?.historyId || cursor;
   }
   const messages = [];

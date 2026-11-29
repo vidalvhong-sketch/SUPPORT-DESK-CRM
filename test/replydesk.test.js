@@ -25,7 +25,8 @@ test('falls back to newest order in any store', () => {
 });
 
 test('no order gives found false', () => {
-  assert.deepEqual(orderFacts([{ storeId: 1, ok: true, customer: null, orders: [] }, { storeId: 2, ok: false, error: 'auth', orders: [] }], 1, NOW), { found: false });
+  assert.deepEqual(orderFacts([{ storeId: 1, storeName: 'Purenyx', ok: true, customer: null, orders: [] }], 1, NOW), { found: false });
+  assert.deepEqual(orderFacts([{ storeId: 1, storeName: 'Purenyx', ok: true, customer: null, orders: [] }, { storeId: 2, storeName: 'Seora', ok: false, error: 'auth', orders: [] }], 1, NOW), { found: false, lookupFailed: ['Seora'] });
 });
 
 const policies = [{ section: 'Refunds', body: 'Refunds within 30 days of delivery. After that, offer store credit.' }];

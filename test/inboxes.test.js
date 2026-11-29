@@ -49,7 +49,9 @@ test('google mail callback stores encrypted refresh token', async () => {
   const state = new URL(start.headers.location).searchParams.get('state');
   const forged = await admin.get(`/auth/google-mail/callback?code=abc&state=2.bad`);
   assert.equal(forged.status, 400);
-  const cb = await admin.get(`/auth/google-mail/callback?code=abc&state=${encodeURIComponent(state)}`);
+  const again = await admin.get('/auth/google-mail/start?storeId=1');
+  const state2 = new URL(again.headers.location).searchParams.get('state');
+  const cb = await admin.get(`/auth/google-mail/callback?code=abc&state=${encodeURIComponent(state2)}`);
   assert.equal(cb.status, 302);
   const { rows } = await pool.query('select provider, address, google_refresh_token_enc from inboxes');
   assert.equal(rows[0].provider, 'google');
@@ -114,8 +116,8 @@ test('imap sync fetches uids above cursor', async () => {
     search: async (q) => { searched = q; return [7, 8]; },
     async *fetch(uids) { for (const uid of uids) yield { uid, source: RAW('u' + uid) }; },
   };
-  const r = await fetchImap({ sync_cursor: '6', address: 'support@purenyx.co', password_enc: encrypt('p') }, { connect: () => client });
+  const r = await fetchImap({ sync_cursor: '0:6', address: 'support@purenyx.co', password_enc: encrypt('p') }, { connect: () => client });
   assert.deepEqual(searched, { uid: '7:*' });
-  assert.equal(r.cursor, '8');
+  assert.equal(r.cursor, '0:8');
   assert.deepEqual(r.messages.map((m) => m.rfcMessageId), ['<u7@x>', '<u8@x>']);
 });

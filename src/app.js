@@ -23,6 +23,10 @@ const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../pu
 export function createApp(deps) {
   const env = { ...process.env, ...(deps.env || {}) };
   const { pool } = deps;
+  if (env.NODE_ENV === 'production') {
+    if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 16) throw new Error('SESSION_SECRET must be set (16+ characters) in production');
+    if (Buffer.from(env.SECRET_KEY || '', 'base64').length !== 32) throw new Error('SECRET_KEY must be set to 32 random bytes (base64) in production');
+  }
   const google = deps.google || realGoogle(env);
   const mail = deps.mail || realMail(google);
   const app = express();

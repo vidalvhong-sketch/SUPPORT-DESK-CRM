@@ -10,6 +10,9 @@ export async function enrolment(secret, label, issuer) {
 
 export async function checkCode(secret, code) {
   const token = String(code || '').replace(/\s/g, '');
-  if (!/^\d{6}$/.test(token)) return false;
-  try { return (await verify({ secret, token, epochTolerance: 30 })).valid === true; } catch { return false; }
+  if (!/^\d{6}$/.test(token)) return { valid: false };
+  try {
+    const r = await verify({ secret, token, epochTolerance: 30 });
+    return r.valid ? { valid: true, timeStep: Number(r.timeStep) } : { valid: false };
+  } catch { return { valid: false }; }
 }

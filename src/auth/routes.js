@@ -19,20 +19,20 @@ export function authRoutes({ pool, google, env, now = () => new Date() }) {
   });
 
   r.post('/2fa/verify', signedIn, async (req, res) => {
-    const t = now().getTime();
-    if (req.session.lockUntil && t < req.session.lockUntil) return res.status(429).json({ error: 'locked' });
-    if (req.session.lockUntil && t >= req.session.lockUntil) { req.session.lockUntil = null; req.session.fails = 0; }
-    const { rows } = await pool.query('select totp_secret_enc from users where id=$1', [req.user.id]);
-    const enc = rows[0]?.totp_secret_enc;
-    const ok = enc ? await checkCode(decrypt(enc), req.body?.code) : false;
-    if (!ok) {
-      req.session.fails = (req.session.fails || 0) + 1;
-      if (req.session.fails >= MAX_FAILS) req.session.lockUntil = t + LOCK_MS;
+    const t = now();
+    const { rows } = await pool.query('select totp_secret_enc, totp_fails, totp_locked_until, totp_last_step from users where id=$1', [req.user.id]);
+    const u = rows[0];
+    if (u.totp_locked_until && t < new Date(u.totp_locked_until)) return res.status(429).json({ error: 'locked' });
+    const check = u.totp_secret_enc ? await checkCode(decrypt(u.totp_secret_enc), req.body?.code) : { valid: false };
+    const replay = check.valid && u.totp_last_step !== null && check.timeStep <= Number(u.totp_last_step);
+    if (!check.valid || replay) {
+      const fails = (u.totp_locked_until && t >= new Date(u.totp_locked_until) ? 0 : u.totp_fails) + 1;
+      const lock = fails >= MAX_FAILS ? new Date(t.getTime() + LOCK_MS) : null;
+      await pool.query('update users set totp_fails=$2, totp_locked_until=$3 where id=$1', [req.user.id, lock ? 0 : fails, lock]);
       await audit(pool, { userId: req.user.id, action: '2fa_failed' });
       return res.status(401).json({ error: 'bad_code' });
     }
-    if (!req.user.totp_enabled) await pool.query('update users set totp_enabled=true where id=$1', [req.user.id]);
-    req.session.fails = 0; req.session.lockUntil = null;
+    await pool.query('update users set totp_enabled=true, totp_fails=0, totp_locked_until=null, totp_last_step=$2 where id=$1', [req.user.id, check.timeStep]);
     req.session.twoFactorOk = true;
     res.json({ ok: true });
   });

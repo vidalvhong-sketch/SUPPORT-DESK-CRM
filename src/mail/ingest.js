@@ -26,7 +26,12 @@ async function findTicket(client, m) {
   return null;
 }
 
-export async function ingestMessage(pool, m) {
+const noNul = (v) => (typeof v === 'string' ? v.replace(/\u0000/g, '') : v);
+
+export async function ingestMessage(pool, raw) {
+  const m = { ...raw, subject: noNul(raw.subject), text: noNul(raw.text), html: noNul(raw.html), to: noNul(raw.to),
+    from: { email: noNul(raw.from.email || ''), name: noNul(raw.from.name || '') } };
+  if (!m.from.email) throw new Error('message has no sender address');
   const rfcId = m.rfcMessageId || (m.providerMessageId ? `<provider-${m.providerMessageId}@local>` : null);
   if (!rfcId) throw new Error('message has no id');
   const client = await pool.connect();

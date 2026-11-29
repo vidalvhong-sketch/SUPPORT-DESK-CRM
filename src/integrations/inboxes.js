@@ -1,7 +1,9 @@
 import express from 'express';
 import { requireRole } from '../auth/middleware.js';
 import { encrypt } from '../lib/crypto.js';
-import { signState, readState } from './google.js';
+import crypto from 'node:crypto';
+
+const OAUTH_TTL_MS = 10 * 60 * 1000;
 
 const view = (i) => ({ id: i.id, storeId: i.store_id, provider: i.provider, address: i.address, imapHost: i.imap_host, imapPort: i.imap_port, smtpHost: i.smtp_host, smtpPort: i.smtp_port, username: i.username, lastSyncAt: i.last_sync_at, lastError: i.last_error });
 
@@ -37,7 +39,6 @@ export function inboxRoutes({ pool, mail }) {
 
 export function googleMailRoutes({ pool, google, env }) {
   const r = express.Router();
-  const secret = env.SESSION_SECRET || 'dev-only-secret';
   r.use((req, res, next) => {
     if (!req.user || !req.session?.twoFactorOk) return res.status(401).json({ error: 'auth' });
     if (req.user.role !== 'admin') return res.status(403).json({ error: 'forbidden' });
@@ -46,11 +47,18 @@ export function googleMailRoutes({ pool, google, env }) {
   r.get('/start', async (req, res) => {
     const store = await pool.query('select id from stores where id=$1 and client_id=$2', [req.query.storeId, req.user.client_id]);
     if (!store.rowCount) return res.status(400).json({ error: 'invalid', field: 'storeId' });
-    res.redirect(google.mailConsentUrl(signState(store.rows[0].id, secret)));
+    const nonce = crypto.randomBytes(24).toString('base64url');
+    req.session.mailOAuth = { nonce, storeId: store.rows[0].id, exp: Date.now() + OAUTH_TTL_MS };
+    res.redirect(google.mailConsentUrl(nonce));
   });
   r.get('/callback', async (req, res) => {
-    const storeId = readState(req.query.state, secret);
-    if (!storeId || !req.query.code) return res.status(400).json({ error: 'bad_state' });
+    const pending = req.session.mailOAuth;
+    delete req.session.mailOAuth;
+    const given = Buffer.from(String(req.query.state || ''));
+    const ok = pending && Date.now() < pending.exp && given.length === Buffer.byteLength(pending.nonce)
+      && crypto.timingSafeEqual(given, Buffer.from(pending.nonce));
+    if (!ok || !req.query.code) return res.status(400).json({ error: 'bad_state' });
+    const storeId = pending.storeId;
     const { refreshToken, email } = await google.exchangeMailCode(String(req.query.code));
     if (!refreshToken) return res.status(400).json({ error: 'no_refresh_token' });
     await pool.query(`insert into inboxes (client_id, store_id, provider, address, google_refresh_token_enc) values ($1,$2,'google',$3,$4)

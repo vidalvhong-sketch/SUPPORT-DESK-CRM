@@ -25,7 +25,8 @@ export async function getGuidance(ai, { storeName, policies, facts, customerMess
     try {
       const j = JSON.parse(String(out).replace(/^```(?:json)?\s*|\s*```$/g, ''));
       if (typeof j.applies === 'string' && typeof j.recommendedAction === 'string') {
-        return { policySection: typeof j.policySection === 'string' ? j.policySection : null, applies: j.applies, recommendedAction: j.recommendedAction, confidence: CONF.includes(j.confidence) ? j.confidence : 'low' };
+        const confidence = facts?.lookupFailed?.length ? 'low' : (CONF.includes(j.confidence) ? j.confidence : 'low');
+        return { policySection: typeof j.policySection === 'string' ? j.policySection : null, applies: j.applies, recommendedAction: j.recommendedAction, confidence };
       }
     } catch { /* retry */ }
   }
