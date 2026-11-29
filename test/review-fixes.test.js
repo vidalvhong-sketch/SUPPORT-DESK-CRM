@@ -155,7 +155,7 @@ test('I6: production refuses to start without SESSION_SECRET and SECRET_KEY', as
 
 // I7
 test('I7: csv cells starting with formula characters are neutralised', () => {
-  const csv = toCsv([{ id: 1, storeName: 'P', channel: 'email', status: 'open', priority: 'normal', assignee: null, tags: [], customer: { name: '@SUM(1)', email: 'x' }, subject: '=HYPERLINK("http://e")', lastMessageAt: null }]);
+  const csv = toCsv([{ id: 1, store: 'P', channel: 'email', status: 'open', priority: 'normal', assignee: null, tags: [], customer: '@SUM(1)', email: 'x', subject: '=HYPERLINK("http://e")' }]);
   assert.match(csv, /"'=HYPERLINK\(""http:\/\/e""\)"/);
   assert.match(csv, /"'@SUM\(1\)"/);
 });

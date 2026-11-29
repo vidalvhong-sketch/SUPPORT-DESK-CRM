@@ -23,16 +23,13 @@ export async function renderQueue({ keepTicket = false } = {}) {
   const { list, head, area } = layout();
   const search = h('input', { class: 'input', type: 'search', placeholder: 'Search name, email, subject, message', value: S.q, 'aria-label': 'Search tickets',
     oninput: (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { S.q = e.target.value; S.page = 1; renderQueue({ keepTicket: true }); }, 300); } });
-  const exportUrl = '/api/tickets/export.csv?' + new URLSearchParams({ view: S.view, storeId: S.storeId, channel: S.channel, q: S.q });
   if (!head.querySelector('input') || head.dataset.view !== S.view) {
     mount(head,
       h('div', { class: 'row' }, h('h2', {}, LABELS[S.view] || 'Tickets'), h('span', { class: 'spacer' }),
-        h('a', { class: 'btn', href: exportUrl, download: 'tickets.csv' }, 'CSV'),
+        h('button', { class: 'btn', type: 'button', onclick: () => downloadForm(area) }, 'Download'),
         canWrite() ? h('button', { class: 'btn', type: 'button', onclick: () => logForm(area) }, 'Log call, chat, SMS') : null),
       search);
     head.dataset.view = S.view;
-  } else {
-    head.querySelector('a.btn').setAttribute('href', exportUrl);
   }
   const p = new URLSearchParams({ view: S.view, storeId: S.storeId, channel: S.channel, q: S.q, page: S.page });
   let data;
@@ -83,4 +80,45 @@ function logForm(area) {
     h('div', { class: 'grid2' }, field('Channel', f.channel), field('Direction', f.direction), field(T().one, f.storeId), field('Customer name', f.customerName), field('Phone or email', f.contact), field('Subject', f.subject)),
     field('What was said', f.text),
     h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'submit' }, 'Create ticket'), h('button', { class: 'btn', type: 'button', onclick: () => renderQueue() }, 'Cancel')))));
+}
+
+// Download tickets for Excel / Google Sheets: date range + the same filters as the queue (pre-filled from it).
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function downloadForm(area) {
+  area.dataset.id = '';
+  const today = new Date();
+  const monthAgo = new Date(today); monthAgo.setDate(monthAgo.getDate() - 29);
+  const field = (label, el) => h('label', { class: 'field' }, label, el);
+  const f = {
+    from: h('input', { class: 'input', type: 'date', value: ymd(monthAgo), max: ymd(today), required: true }),
+    to: h('input', { class: 'input', type: 'date', value: ymd(today), max: ymd(today), required: true }),
+    dateField: h('select', { class: 'input' }, [['created', 'Created'], ['activity', 'Last activity'], ['closed', 'Closed']].map(([v, l]) => h('option', { value: v }, l))),
+    view: h('select', { class: 'input' }, [['all', 'All statuses'], ['open', 'Open'], ['pending', 'Pending'], ['closed', 'Closed'], ['mine', 'Assigned to me'], ['unassigned', 'Unassigned']]
+      .map(([v, l]) => h('option', { value: v, selected: v === (S.view === 'open' ? 'all' : S.view) }, l))),
+    storeId: h('select', { class: 'input' }, h('option', { value: '' }, T().all), S.stores.map((st) => h('option', { value: st.id, selected: String(st.id) === String(S.storeId) }, st.name))),
+    channel: h('select', { class: 'input' }, [['', 'All channels'], ['email', 'Email'], ['call', 'Call'], ['chat', 'Chat'], ['sms', 'SMS']].map(([v, l]) => h('option', { value: v, selected: v === S.channel }, l))),
+    q: h('input', { class: 'input', type: 'search', value: S.q || '', placeholder: 'Optional: name, email, subject, words' }),
+  };
+  const quick = (days) => () => { const d = new Date(); d.setDate(d.getDate() - days + 1); f.from.value = ymd(d); f.to.value = ymd(new Date()); };
+  const err = h('p', { class: 'error', hidden: true });
+  mount(area, h('form', { class: 'page download', onsubmit: (e) => {
+    e.preventDefault();
+    if (f.from.value > f.to.value) { err.textContent = 'The "From" date must be before the "To" date.'; err.hidden = false; return; }
+    if ((Date.parse(f.to.value) - Date.parse(f.from.value)) / 86400000 > 366) { err.textContent = 'Download up to one year at a time.'; err.hidden = false; return; }
+    err.hidden = true;
+    const p = new URLSearchParams({ from: f.from.value, to: f.to.value, dateField: f.dateField.value, view: f.view.value, storeId: f.storeId.value, channel: f.channel.value, q: f.q.value,
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' });
+    const a = h('a', { href: '/api/tickets/export.csv?' + p, download: `tickets_${f.from.value}_to_${f.to.value}.csv` });
+    document.body.append(a); a.click(); a.remove();
+  } },
+  h('h2', {}, 'Download tickets'),
+  h('p', { class: 'muted' }, 'Downloads a .csv file that opens in Excel and Google Sheets (File → Import in Sheets). Times are in your time zone.'),
+  h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: quick(7) }, 'Last 7 days'), h('button', { class: 'btn', type: 'button', onclick: quick(30) }, 'Last 30 days'),
+    h('button', { class: 'btn', type: 'button', onclick: () => { const d = new Date(); f.from.value = ymd(new Date(d.getFullYear(), d.getMonth(), 1)); f.to.value = ymd(d); } }, 'This month')),
+  h('div', { class: 'grid2' }, field('From', f.from), field('To', f.to), field('Date to filter by', f.dateField), field('Status', f.view),
+    field(T().one, f.storeId), field('Channel', f.channel)),
+  field('Search (optional)', f.q),
+  err,
+  h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'submit' }, 'Download spreadsheet'),
+    h('button', { class: 'btn', type: 'button', onclick: () => { location.hash = '#queue'; renderQueue(); } }, 'Cancel'))));
 }

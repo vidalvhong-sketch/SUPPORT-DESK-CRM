@@ -1,6 +1,6 @@
 import express from 'express';
 import { listTickets, countViews, getTicket, normalizeTags, STATUSES, PRIORITIES } from './repo.js';
-import { toCsv } from './csv.js';
+import { exportHandler } from './export.js';
 
 export function ticketRoutes({ pool }) {
   const r = express.Router();
@@ -15,10 +15,7 @@ export function ticketRoutes({ pool }) {
     res.json(await listTickets(pool, req.user, req.query, { limit: 50, offset: (page - 1) * 50 }));
   });
   r.get('/tickets/counts', async (req, res) => res.json(await countViews(pool, req.user, req.query)));
-  r.get('/tickets/export.csv', async (req, res) => {
-    const { tickets } = await listTickets(pool, req.user, req.query, { limit: 100000 });
-    res.set('Content-Type', 'text/csv; charset=utf-8').set('Content-Disposition', 'attachment; filename="tickets.csv"').send(toCsv(tickets));
-  });
+  r.get('/tickets/export.csv', exportHandler({ pool }));
   r.get('/tickets/:id', async (req, res) => {
     const t = await getTicket(pool, req.user, Number(req.params.id));
     if (!t) return res.status(404).json({ error: 'not_found' });

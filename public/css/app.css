@@ -185,3 +185,6 @@ table.list th, table.list td { text-align: left; padding: 8px; border-bottom: 1p
 .legend .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 .legend .sw.s1 { background: var(--series-1); }
 .legend .sw.s2 { background: var(--series-2); margin-left: 8px; }
+
+.download { max-width: 640px; display: grid; gap: 12px; }
+.download .row { gap: 8px; flex-wrap: wrap; }
