@@ -3,6 +3,7 @@ import { h, mount } from '../dom.js';
 import { applyPrefs } from '../prefs.js';
 import { S, toast, errText, isAdmin, T } from '../state.js';
 import { reloadBasics } from '../app.js';
+import { notificationsOn, enableNotifications, disableNotifications } from '../live.js';
 
 const DEFAULT_SECTIONS = ['Refunds', 'Shipping', 'Subscriptions', 'Exchanges'];
 const field = (label, el) => h('label', { class: 'field' }, label, el);
@@ -23,7 +24,25 @@ function display() {
   }
   return h('section', {}, h('h2', {}, 'My display'),
     h('div', { class: 'field', role: 'group', 'aria-label': 'Theme' }, h('span', {}, 'Theme'), choice('theme', [['light', 'Light'], ['dark', 'Dark'], ['coffee', 'Coffee']], S.me.theme)),
-    h('div', { class: 'field', role: 'group', 'aria-label': 'Text size' }, h('span', {}, 'Text size'), choice('text', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']], S.me.textSize)));
+    h('div', { class: 'field', role: 'group', 'aria-label': 'Text size' }, h('span', {}, 'Text size'), choice('text', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']], S.me.textSize)),
+    notifyControl());
+}
+
+function notifyControl() {
+  const status = h('span', { class: 'muted' });
+  const btn = h('button', { class: 'btn', type: 'button' });
+  const draw = () => {
+    const on = notificationsOn();
+    const blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied';
+    status.textContent = typeof Notification === 'undefined' ? 'This browser does not support notifications.'
+      : blocked ? 'Blocked in this browser. Allow notifications for this site in the browser settings.'
+        : on ? 'On: you get a pop-up for new tickets, customer replies and tickets assigned to you while this tab is in the background.' : 'Off';
+    btn.textContent = on ? 'Turn off' : 'Turn on desktop notifications';
+    btn.hidden = typeof Notification === 'undefined' || blocked;
+  };
+  btn.onclick = async () => { if (notificationsOn()) disableNotifications(); else { const p = await enableNotifications(); if (p === 'granted') toast('Notifications are on.'); } draw(); };
+  draw();
+  return h('div', { class: 'field', role: 'group', 'aria-label': 'Notifications' }, h('span', {}, 'Desktop notifications'), h('div', { class: 'row' }, btn, status));
 }
 
 function branding() {

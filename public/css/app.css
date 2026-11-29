@@ -151,3 +151,5 @@ table.list th, table.list td { text-align: left; padding: 8px; border-bottom: 1p
 .qa ul { margin: 6px 0; padding-left: 18px; }
 .qa li { margin: 4px 0; }
 .qa .row { margin-top: 8px; }
+
+.activity { display: block; width: 100%; text-align: left; font: inherit; font-size: .85rem; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--acc, #0B6E64); background: var(--bg); color: var(--ink); cursor: pointer; margin-bottom: 8px; }
