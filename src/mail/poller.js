@@ -1,7 +1,7 @@
 import { ingestMessage } from './ingest.js';
 
 export async function syncAllInboxes({ pool, mail }) {
-  const { rows } = await pool.query('select * from inboxes order by id');
+  const { rows } = await pool.query("select * from inboxes where provider <> 'forward' order by id");
   const results = [];
   for (const inbox of rows) {
     try {

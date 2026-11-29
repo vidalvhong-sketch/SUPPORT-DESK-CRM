@@ -30,6 +30,24 @@ export function inboxRoutes({ pool, mail }) {
       [req.user.client_id, b.storeId, b.address.trim(), b.imapHost.trim(), imapPort, b.smtpHost.trim(), smtpPort, b.username.trim(), encrypt(b.password)]);
     res.status(201).json({ id: rows[0].id });
   });
+  // Reply settings for a store that forwards its mail in: SMTP only, nothing is polled.
+  r.post('/inboxes/forward', admin, async (req, res) => {
+    const b = req.body || {};
+    for (const f of ['address', 'smtpHost', 'username', 'password']) if (!b[f] || typeof b[f] !== 'string') return res.status(400).json({ error: 'invalid', field: f });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.address.trim())) return res.status(400).json({ error: 'invalid', field: 'address' });
+    const store = await pool.query('select id from stores where id=$1 and client_id=$2', [b.storeId, req.user.client_id]);
+    if (!store.rowCount) return res.status(400).json({ error: 'invalid', field: 'storeId' });
+    const smtpPort = Number(b.smtpPort || 465);
+    try { await mail.testSmtp({ smtp_host: b.smtpHost.trim(), smtp_port: smtpPort, username: b.username.trim(), password: b.password }); }
+    catch { return res.status(400).json({ error: 'login_failed' }); }
+    const { rows } = await pool.query(`insert into inboxes (client_id, store_id, provider, address, smtp_host, smtp_port, username, password_enc)
+      values ($1,$2,'forward',$3,$4,$5,$6,$7)
+      on conflict (store_id) do update set provider='forward', address=excluded.address, imap_host=null, imap_port=null,
+        smtp_host=excluded.smtp_host, smtp_port=excluded.smtp_port, username=excluded.username, password_enc=excluded.password_enc,
+        google_refresh_token_enc=null, sync_cursor=null, last_error=null returning id`,
+      [req.user.client_id, b.storeId, b.address.trim(), b.smtpHost.trim(), smtpPort, b.username.trim(), encrypt(b.password)]);
+    res.status(201).json({ id: rows[0].id });
+  });
   r.delete('/inboxes/:id', admin, async (req, res) => {
     await pool.query('delete from inboxes where id=$1 and client_id=$2', [req.params.id, req.user.client_id]);
     res.status(204).end();
