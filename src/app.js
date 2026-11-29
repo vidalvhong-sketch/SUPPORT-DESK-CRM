@@ -13,6 +13,8 @@ import { realMail } from './mail/real.js';
 import { sendReply, SendError } from './mail/send.js';
 import { ticketRoutes } from './tickets/routes.js';
 import { macroRoutes } from './macros.js';
+import { replyDeskRoutes } from './replydesk/routes.js';
+import { realAi } from './replydesk/ai.js';
 import { readOnlyGuard, loadUser, requireUser, writersOnly } from './auth/middleware.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../public');
@@ -76,6 +78,8 @@ export function createApp(deps) {
   });
   api.use(ticketRoutes({ pool }));
   api.use(macroRoutes({ pool }));
+  const ai = deps.ai || realAi({ apiKey: env.ANTHROPIC_API_KEY, model: env.ANTHROPIC_MODEL || 'claude-sonnet-5-5' });
+  api.use(replyDeskRoutes({ pool, ai, shopifyFetch: deps.shopifyFetch || fetch, now: deps.now }));
   api.use(storeRoutes({ pool, shopifyFetch: deps.shopifyFetch || fetch }));
   app.locals.api = api;
   if (deps.mountApi) deps.mountApi(api, { pool, env, deps });
