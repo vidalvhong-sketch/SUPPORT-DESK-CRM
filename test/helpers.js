@@ -19,3 +19,13 @@ export async function buildApp(overrides = {}) {
   const app = createApp({ pool, env: { NODE_ENV: 'test', ...(overrides.env || {}) }, ...overrides, });
   return { app, pool, close };
 }
+
+import request from 'supertest';
+export async function loginAs(app, role = 'agent', email = `${role}@example.com`, name = role) {
+  const agent = request.agent(app);
+  const res = await agent.post('/auth/test-login').send({ email, role, name });
+  if (res.status !== 200) throw new Error('test-login failed ' + res.status + ' ' + JSON.stringify(res.body));
+  agent.userId = res.body.id;
+  return agent;
+}
+export const fakeGoogle = (map) => ({ verifyIdToken: async (cred) => { if (!map[cred]) throw new Error('bad token'); return map[cred]; } });
