@@ -41,6 +41,7 @@ export async function renderQueue({ keepTicket = false } = {}) {
     h('span', { class: 'nm' }, t.customer.name || t.customer.email || 'Unknown'), h('time', {}, ago(t.lastMessageAt)),
     h('span', { class: 'sb' }, t.subject), h('span', { class: 'sn' }, `${t.storeName || ''} · ${t.snippet}`),
     h('span', { class: 'tg' },
+      (t.viewers || []).length ? h('span', { class: 'badge eye' + (t.viewers.some((v) => v.typing) ? ' typing' : ''), title: t.viewers.map((v) => `${v.name}${v.typing ? ' (typing)' : ''}`).join(', ') }, `${t.viewers.some((v) => v.typing) ? '✍️' : '👀'} ${t.viewers.map((v) => v.name.split(' ')[0]).join(', ')}`) : null,
       t.channel !== 'email' ? h('span', { class: 'badge' }, t.channel) : null,
       ['urgent', 'high'].includes(t.priority) ? h('span', { class: 'badge ' + t.priority }, t.priority) : null,
       t.status !== 'open' ? h('span', { class: 'badge' }, t.status) : null,

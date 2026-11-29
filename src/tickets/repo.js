@@ -1,3 +1,4 @@
+import { viewersFor } from './presence.js';
 import { attachmentsFor } from '../mail/attachments.js';
 const VIEWS = {
   open: "t.status='open'",
@@ -46,7 +47,8 @@ export async function listTickets(pool, user, q, { limit = 50, offset = 0 } = {}
   const { where, vals } = buildFilter(user, q);
   const total = (await pool.query(`select count(*)::int n from tickets t left join customers c on c.id=t.customer_id where ${where}`, vals)).rows[0].n;
   const rows = (await pool.query(`${LIST_SELECT} where ${where} order by t.last_message_at desc, t.id desc limit ${Number(limit)} offset ${Number(offset)}`, vals)).rows;
-  return { tickets: rows.map(listView), total };
+  const viewers = await viewersFor(pool, rows.map((r) => r.id), user.id);
+  return { tickets: rows.map((r) => ({ ...listView(r), viewers: viewers.get(r.id) || [] })), total };
 }
 
 export async function countViews(pool, user, q) {

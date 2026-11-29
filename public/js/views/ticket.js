@@ -3,11 +3,16 @@ import { h, mount, when } from '../dom.js';
 import { S, toast, errText, canWrite, isEcom } from '../state.js';
 
 export async function renderTicket(area, id, onChange) {
+  leaveTicket();
   area.dataset.id = String(id);
   mount(area, h('div', { class: 'empty' }, 'Loading…'));
   let d;
   try { d = await api('GET', `/api/tickets/${id}`); } catch { mount(area, h('div', { class: 'empty' }, 'Ticket not found.')); return; }
   const t = d.ticket;
+  const reload = async () => { await onChange(); if (area.dataset.id === String(id)) renderTicket(area, id, onChange); };
+  const lastSeen = d.messages.at(-1)?.id || 0;
+  const presenceBanner = h('div', { class: 'presence', hidden: true, role: 'status' });
+  banner = presenceBanner;
   const isEmail = t.channel === 'email';
   const items = [
     ...d.messages.map((m) => ({ kind: m.direction, at: m.createdAt, who: m.direction === 'in' ? (t.customer.name || m.from || 'Customer') : (m.sentBy || m.from || 'Agent'), body: m.body, mode: m.mode, attachments: m.attachments || [] })),
@@ -18,17 +23,20 @@ export async function renderTicket(area, id, onChange) {
     h('div', { class: 'tx' }, m.body), attachmentList(m.attachments))) : h('div', { class: 'empty' }, 'No messages yet.'));
 
   const conv = h('div', { class: 'conv' },
-    h('div', { class: 'conv-head' }, h('h2', {}, t.subject), h('div', { class: 'muted' }, [t.storeName, t.channel, [t.customer.name, t.customer.email && !t.customer.email.endsWith('@phone.local') ? `<${t.customer.email}>` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' · '))),
-    timeline, canWrite() ? composer(t, isEmail, onChange, id) : null);
+    h('div', { class: 'conv-head' }, presenceBanner, h('h2', {}, t.subject), h('div', { class: 'muted' }, [t.storeName, t.channel, [t.customer.name, t.customer.email && !t.customer.email.endsWith('@phone.local') ? `<${t.customer.email}>` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' · '))),
+    timeline, canWrite() ? composer(t, isEmail, reload, id, lastSeen, () => { const fresh = Date.now() - lastKey > 8000; lastKey = Date.now(); if (fresh) beat(id); }) : null);
   const side = h('aside', { class: 'side' }, fields(t, onChange), policyPanel(id), customerPanel(t));
   mount(area, conv, side);
   timeline.scrollTop = timeline.scrollHeight;
+  startPresence(area, id);
 }
 
-function composer(t, isEmail, onChange, id) {
+function composer(t, isEmail, onChange, id, lastSeen, onType) {
   const modes = isEmail ? [['reply', 'Reply'], ['note', 'Internal note']] : [['out', 'Log our reply'], ['in', 'Log customer message'], ['note', 'Internal note']];
   let mode = modes[0][0];
-  const ta = h('textarea', { class: 'input', 'aria-label': 'Message' });
+  const ta = h('textarea', { class: 'input', 'aria-label': 'Message', oninput: () => { drafts.set(id, ta.value); onType(); } });
+  ta.value = drafts.get(id) || '';
+  const clash = h('div', { class: 'clash', hidden: true, role: 'alert' });
   const close = h('input', { type: 'checkbox' });
   let files = [];
   const fileList = h('div', { class: 'files' });
@@ -56,6 +64,26 @@ function composer(t, isEmail, onChange, id) {
   const sendLabel = () => (mode === 'note' ? 'Add note' : mode === 'reply' ? (S.config.sendMode === 'draft' ? 'Save as draft' : 'Send') : 'Add to ticket');
   const send = h('button', { class: 'btn primary', type: 'submit' }, sendLabel());
   const tabs = h('div', { class: 'tabs', role: 'tablist' });
+  let force = false;
+  // Sends the reply; if a teammate already answered since this ticket was opened, shows a warning instead.
+  const sendReplyChecked = async (forced) => {
+    let payload = { body: ta.value.trim(), close: close.checked, seenMessageId: lastSeen, force: forced };
+    if (files.length) {
+      payload = new FormData();
+      payload.append('body', ta.value.trim()); payload.append('close', String(close.checked));
+      payload.append('seenMessageId', String(lastSeen)); payload.append('force', String(forced));
+      files.forEach((f) => payload.append('files', f, f.name));
+    }
+    try { return await api('POST', `/api/tickets/${id}/reply`, payload); } catch (x) {
+      if (x.status !== 409 || x.data?.error !== 'collision') throw x;
+      mount(clash, h('b', {}, `${x.data.by} already replied ${agoText(x.data.at)}.`), ' Read their reply before sending, so the customer doesn’t get two answers.',
+        h('div', { class: 'row' },
+          h('button', { class: 'btn', type: 'button', onclick: () => onChange() }, 'Show their reply (keeps your text)'),
+          h('button', { class: 'btn', type: 'button', onclick: () => { force = true; box.requestSubmit(); } }, 'Send mine anyway')));
+      clash.hidden = false;
+      return null;
+    } finally { force = false; }
+  };
   const box = h('form', { class: 'composer', onsubmit: async (e) => {
     e.preventDefault();
     const text = ta.value.trim();
@@ -64,20 +92,15 @@ function composer(t, isEmail, onChange, id) {
     try {
       if (mode === 'note') await api('POST', `/api/tickets/${id}/notes`, { body: text });
       else if (mode === 'reply') {
-        let payload = { body: text, close: close.checked };
-        if (files.length) {
-          payload = new FormData();
-          payload.append('body', text); payload.append('close', String(close.checked));
-          files.forEach((f) => payload.append('files', f, f.name));
-        }
-        const r = await api('POST', `/api/tickets/${id}/reply`, payload);
-        files = []; drawFiles();
+        const r = await sendReplyChecked(force);
+        if (!r) { send.disabled = false; return; }
+        files = []; drawFiles(); clash.hidden = true;
         toast(r.mode === 'draft' ? 'Saved as a draft (test mode).' : 'Reply sent.');
       } else {
         await api('POST', `/api/tickets/${id}/log`, { text, direction: mode });
         if (close.checked) await api('PATCH', `/api/tickets/${id}`, { status: 'closed' });
       }
-      ta.value = '';
+      ta.value = ''; drafts.delete(id);
       onChange();
     } catch (x) { toast(errText(x)); }
     send.disabled = false;
@@ -89,7 +112,7 @@ function composer(t, isEmail, onChange, id) {
     fileList.hidden = mode !== 'reply';
     send.textContent = sendLabel();
   };
-  mount(box, tabs, ta, fileList, picker, h('div', { class: 'row' }, macroSel, ai, attach, h('span', { class: 'spacer' }), h('label', { class: 'row' }, close, 'and close'), send));
+  mount(box, clash, tabs, ta, fileList, picker, h('div', { class: 'row' }, macroSel, ai, attach, h('span', { class: 'spacer' }), h('label', { class: 'row' }, close, 'and close'), send));
   drawTabs();
   return box;
 }
@@ -167,4 +190,56 @@ function attachmentList(list = []) {
     if (IMG.includes(a.contentType)) return h('a', { class: 'thumb', href: url, target: '_blank', rel: 'noopener', title: a.filename }, h('img', { src: url, alt: a.filename, loading: 'lazy' }));
     return h('a', { class: 'chip', href: url, download: a.filename }, `📎 ${a.filename} (${kb(a.size)})`);
   }));
+}
+
+// ---- Collision detection: heartbeat every 5 s while a ticket is open (and at once when typing starts) ----
+const drafts = new Map();
+let banner = null;
+let lastKey = 0;
+let hb = null;
+let current = null;
+
+function showOthers(others = []) {
+  if (!banner) return;
+  const typing = others.filter((o) => o.typing).map((o) => o.name);
+  const viewing = others.filter((o) => !o.typing).map((o) => o.name);
+  const parts = [];
+  if (typing.length) parts.push(`✍️ ${typing.join(', ')} ${typing.length > 1 ? 'are' : 'is'} typing a reply`);
+  if (viewing.length) parts.push(`👀 ${viewing.join(', ')} ${viewing.length > 1 ? 'are' : 'is'} also viewing`);
+  banner.textContent = parts.join(' · ');
+  banner.hidden = !parts.length;
+  banner.classList.toggle('typing', typing.length > 0);
+}
+
+async function beat(id) {
+  try {
+    const r = canWrite()
+      ? await api('POST', `/api/tickets/${id}/presence`, { typing: Date.now() - lastKey < 8000 }, { noRedirect: true })
+      : await api('GET', `/api/tickets/${id}/presence`, undefined, { noRedirect: true });
+    showOthers(r.others);
+  } catch { /* presence is best-effort */ }
+}
+
+function startPresence(area, id) {
+  current = id;
+  lastKey = 0;
+  beat(id);
+  hb = setInterval(() => {
+    if (area.dataset.id !== String(id) || !document.body.contains(area)) return leaveTicket();
+    beat(id);
+  }, 5000);
+}
+
+function leaveTicket() {
+  if (hb) clearInterval(hb);
+  hb = null;
+  if (current && canWrite()) fetch(`/api/tickets/${current}/presence`, { method: 'DELETE', credentials: 'same-origin', keepalive: true }).catch(() => {});
+  current = null;
+}
+window.addEventListener('pagehide', leaveTicket);
+window.addEventListener('hashchange', () => { if (!/^#ticket-/.test(location.hash)) leaveTicket(); });
+
+function agoText(at) {
+  const s = Math.max(0, Math.round((Date.now() - new Date(at)) / 1000));
+  return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`;
 }
