@@ -12,6 +12,14 @@ export async function renderTicket(area, id, onChange) {
   const reload = async () => { await onChange(); if (area.dataset.id === String(id)) renderTicket(area, id, onChange); };
   const lastSeen = d.messages.at(-1)?.id || 0;
   const presenceBanner = h('div', { class: 'presence', hidden: true, role: 'status' });
+  const activity = h('button', { class: 'activity', type: 'button', hidden: true, onclick: () => renderTicket(area, id, onChange) }, '🔔 New activity on this ticket. Show it');
+  onActivity = () => {
+    if (area.dataset.id !== String(id)) return;
+    const box = area.querySelector('.composer textarea');
+    const busy = box && box.value.trim();
+    if (busy || area.querySelector('.files .chip')) activity.hidden = false; // keep the agent's draft and files in place
+    else renderTicket(area, id, onChange);
+  };
   banner = presenceBanner;
   const isEmail = t.channel === 'email';
   const items = [
@@ -23,7 +31,7 @@ export async function renderTicket(area, id, onChange) {
     h('div', { class: 'tx' }, m.body), attachmentList(m.attachments))) : h('div', { class: 'empty' }, 'No messages yet.'));
 
   const conv = h('div', { class: 'conv' },
-    h('div', { class: 'conv-head' }, presenceBanner, h('h2', {}, t.subject), h('div', { class: 'muted' }, [t.storeName, t.channel, [t.customer.name, t.customer.email && !t.customer.email.endsWith('@phone.local') ? `<${t.customer.email}>` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' · '))),
+    h('div', { class: 'conv-head' }, presenceBanner, activity, h('h2', {}, t.subject), h('div', { class: 'muted' }, [t.storeName, t.channel, [t.customer.name, t.customer.email && !t.customer.email.endsWith('@phone.local') ? `<${t.customer.email}>` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' · '))),
     timeline, canWrite() ? composer(t, isEmail, reload, id, lastSeen, () => { const fresh = Date.now() - lastKey > 8000; lastKey = Date.now(); if (fresh) beat(id); }) : null);
   const side = h('aside', { class: 'side' }, fields(t, onChange), policyPanel(id), customerPanel(t));
   mount(area, conv, side);
@@ -270,3 +278,7 @@ function agoText(at) {
   const s = Math.max(0, Math.round((Date.now() - new Date(at)) / 1000));
   return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`;
 }
+
+// Live updates: a teammate's or customer's new message/note on the open ticket.
+let onActivity = null;
+window.addEventListener('desk:ticket-activity', () => onActivity?.());

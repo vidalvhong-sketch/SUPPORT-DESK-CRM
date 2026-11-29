@@ -5,6 +5,7 @@ import { S, T } from './state.js';
 import { renderQueue } from './views/queue.js';
 import { renderSettings } from './views/settings.js';
 import { renderIntegrations } from './views/integrations.js';
+import { startLive } from './live.js';
 
 const VIEWS = [['open', 'Open'], ['mine', 'Assigned to me'], ['unassigned', 'Unassigned'], ['pending', 'Pending'], ['closed', 'Closed'], ['all', 'All tickets']];
 const CHANNELS = [['', 'All channels'], ['email', 'Email'], ['call', 'Calls'], ['chat', 'Chat'], ['sms', 'SMS']];
@@ -69,5 +70,6 @@ async function boot() {
   window.addEventListener('hashchange', route);
   await refreshCounts();
   route();
+  startLive({ onRefresh: async () => { await refreshCounts(); if (document.querySelector('.queue')) renderQueue({ keepTicket: true }); } });
 }
 boot();

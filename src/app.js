@@ -13,6 +13,7 @@ import { realGoogle } from './integrations/google.js';
 import { realMail } from './mail/real.js';
 import { inboundRoutes } from './mail/inbound.js';
 import { attachmentRoutes } from './mail/attachments.js';
+import { createEventHub } from './events.js';
 import multer from 'multer';
 import { sendReply, SendError } from './mail/send.js';
 import { ticketRoutes } from './tickets/routes.js';
@@ -74,6 +75,8 @@ export function createApp(deps) {
   const api = express.Router();
   api.use(requireUser);
   api.use(settingsRoutes({ pool })); // own role checks; observers may save their prefs
+  const events = createEventHub({ pool });
+  api.get('/events', (req, res) => events.handle(req, res));
   api.use(writersOnly);
   api.use(inboxRoutes({ pool, mail }));
   const replyFiles = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 5 } }).array('files', 5);
