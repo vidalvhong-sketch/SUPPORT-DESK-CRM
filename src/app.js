@@ -16,6 +16,7 @@ import { attachmentRoutes } from './mail/attachments.js';
 import multer from 'multer';
 import { sendReply, SendError } from './mail/send.js';
 import { ticketRoutes } from './tickets/routes.js';
+import { presenceRoutes, newerTeammateReply } from './tickets/presence.js';
 import { macroRoutes } from './macros.js';
 import { replyDeskRoutes } from './replydesk/routes.js';
 import { realAi } from './replydesk/ai.js';
@@ -87,6 +88,12 @@ export function createApp(deps) {
     try {
       const attachments = (req.files || []).map((f) => ({ filename: f.originalname, contentType: f.mimetype, content: f.buffer, size: f.size }));
       const close = req.body?.close === true || req.body?.close === 'true';
+      const seen = Number(req.body?.seenMessageId);
+      const force = req.body?.force === true || req.body?.force === 'true';
+      if (Number.isInteger(seen) && seen > 0 && !force) {
+        const clash = await newerTeammateReply(pool, Number(req.params.id), seen, req.user.id);
+        if (clash) return res.status(409).json({ error: 'collision', by: clash.by, at: clash.created_at });
+      }
       const r = await sendReply({ pool, mail, env }, { ticketId: Number(req.params.id), userId: req.user.id, body: req.body?.body, close, clientId: req.user.client_id, attachments });
       res.json(r);
     } catch (e) {
@@ -96,6 +103,7 @@ export function createApp(deps) {
     }
   });
   api.use(ticketRoutes({ pool }));
+  api.use(presenceRoutes({ pool }));
   api.use(attachmentRoutes({ pool }));
   api.use(macroRoutes({ pool }));
   const ai = deps.ai || realAi({ apiKey: env.ANTHROPIC_API_KEY, model: env.ANTHROPIC_MODEL || 'claude-sonnet-5-5' });

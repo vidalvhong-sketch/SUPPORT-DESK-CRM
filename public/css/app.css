@@ -140,3 +140,9 @@ table.list th, table.list td { text-align: left; padding: 8px; border-bottom: 1p
 .chip .x { border: 0; background: none; cursor: pointer; font-size: 1rem; color: var(--mut); padding: 0 2px; }
 .files { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .files:empty { display: none; }
+
+.presence { font-size: .85rem; padding: 6px 10px; border-radius: 8px; background: var(--note); border: 1px solid var(--line); margin-bottom: 8px; }
+.presence.typing { border-color: #d97706; }
+.clash { padding: 10px 12px; border-radius: 8px; border: 1px solid #d97706; background: var(--note); margin-bottom: 8px; font-size: .9rem; }
+.clash .row { margin-top: 8px; }
+.badge.eye.typing { border-color: #d97706; }
