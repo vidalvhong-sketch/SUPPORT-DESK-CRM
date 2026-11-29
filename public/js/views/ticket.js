@@ -37,6 +37,8 @@ function composer(t, isEmail, onChange, id, lastSeen, onType) {
   const ta = h('textarea', { class: 'input', 'aria-label': 'Message', oninput: () => { drafts.set(id, ta.value); onType(); } });
   ta.value = drafts.get(id) || '';
   const clash = h('div', { class: 'clash', hidden: true, role: 'alert' });
+  const qaBox = h('div', { class: 'qa', hidden: true, role: 'alert' });
+  let qaDone = null; // { text, checkId, verdict } for the text that was last checked
   const close = h('input', { type: 'checkbox' });
   let files = [];
   const fileList = h('div', { class: 'files' });
@@ -65,13 +67,38 @@ function composer(t, isEmail, onChange, id, lastSeen, onType) {
   const send = h('button', { class: 'btn primary', type: 'submit' }, sendLabel());
   const tabs = h('div', { class: 'tabs', role: 'tablist' });
   let force = false;
+  let qaOverride = false;
+  // After-reply QA: the AI reviews the reply against the policies and order before it goes out.
+  const runQa = async (text) => {
+    if (!S.branding?.replyQa) return { ok: true };
+    if (qaDone && qaDone.text === text && (qaDone.verdict !== 'review' || qaOverride)) return { ok: true, checkId: qaDone.checkId };
+    send.textContent = 'Checking reply…';
+    let res;
+    try { res = await api('POST', `/api/tickets/${id}/qa`, { body: text }); } catch { return { ok: true }; } finally { send.textContent = sendLabel(); }
+    qaDone = { text, checkId: res.checkId, verdict: res.qa.verdict };
+    if (res.qa.verdict === 'pass') { toast('✓ AI check passed'); return { ok: true, checkId: res.checkId }; }
+    if (res.qa.verdict === 'unavailable') { toast('AI check unavailable, sending without it.'); return { ok: true, checkId: res.checkId }; }
+    const LABEL = { policy: 'Policy', facts: 'Wrong facts', promise: 'Promise', missing: 'Not answered', tone: 'Tone', other: 'Check' };
+    mount(qaBox, h('b', {}, `AI check: ${res.qa.issues.length} thing${res.qa.issues.length === 1 ? '' : 's'} to look at before sending`),
+      res.qa.summary ? h('p', { class: 'muted' }, res.qa.summary) : null,
+      h('ul', {}, res.qa.issues.map((i) => h('li', {}, h('span', { class: 'badge' }, LABEL[i.type] || 'Check'), ' ', i.text, i.policySection ? h('span', { class: 'muted' }, ` (${i.policySection})`) : null))),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn', type: 'button', onclick: () => { qaBox.hidden = true; ta.focus(); } }, 'Edit my reply'),
+        h('button', { class: 'btn', type: 'button', onclick: () => { qaOverride = true; box.requestSubmit(); } }, 'Send anyway')));
+    qaBox.hidden = false;
+    return { ok: false };
+  };
   // Sends the reply; if a teammate already answered since this ticket was opened, shows a warning instead.
   const sendReplyChecked = async (forced) => {
-    let payload = { body: ta.value.trim(), close: close.checked, seenMessageId: lastSeen, force: forced };
+    const qa = await runQa(ta.value.trim());
+    qaOverride = false;
+    if (!qa.ok) return null;
+    let payload = { body: ta.value.trim(), close: close.checked, seenMessageId: lastSeen, force: forced, ...(qa.checkId ? { qaCheckId: qa.checkId } : {}) };
     if (files.length) {
       payload = new FormData();
       payload.append('body', ta.value.trim()); payload.append('close', String(close.checked));
       payload.append('seenMessageId', String(lastSeen)); payload.append('force', String(forced));
+      if (qa.checkId) payload.append('qaCheckId', String(qa.checkId));
       files.forEach((f) => payload.append('files', f, f.name));
     }
     try { return await api('POST', `/api/tickets/${id}/reply`, payload); } catch (x) {
@@ -94,7 +121,7 @@ function composer(t, isEmail, onChange, id, lastSeen, onType) {
       else if (mode === 'reply') {
         const r = await sendReplyChecked(force);
         if (!r) { send.disabled = false; return; }
-        files = []; drawFiles(); clash.hidden = true;
+        files = []; drawFiles(); clash.hidden = true; qaBox.hidden = true; qaDone = null;
         toast(r.mode === 'draft' ? 'Saved as a draft (test mode).' : 'Reply sent.');
       } else {
         await api('POST', `/api/tickets/${id}/log`, { text, direction: mode });
@@ -112,7 +139,7 @@ function composer(t, isEmail, onChange, id, lastSeen, onType) {
     fileList.hidden = mode !== 'reply';
     send.textContent = sendLabel();
   };
-  mount(box, clash, tabs, ta, fileList, picker, h('div', { class: 'row' }, macroSel, ai, attach, h('span', { class: 'spacer' }), h('label', { class: 'row' }, close, 'and close'), send));
+  mount(box, clash, qaBox, tabs, ta, fileList, picker, h('div', { class: 'row' }, macroSel, ai, attach, h('span', { class: 'spacer' }), h('label', { class: 'row' }, close, 'and close'), send));
   drawTabs();
   return box;
 }

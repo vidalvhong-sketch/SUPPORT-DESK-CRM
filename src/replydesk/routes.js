@@ -3,7 +3,7 @@ import { requireRole } from '../auth/middleware.js';
 import { findCustomerOrders, hasShopify } from '../integrations/shopify.js';
 import { listStores } from '../integrations/stores.js';
 import { orderFacts } from './facts.js';
-import { getGuidance, getDraft } from './ai.js';
+import { getGuidance, getDraft, reviewReply } from './ai.js';
 
 export function replyDeskRoutes({ pool, ai, shopifyFetch, now = () => new Date() }) {
   const r = express.Router();
@@ -46,6 +46,19 @@ export function replyDeskRoutes({ pool, ai, shopifyFetch, now = () => new Date()
     await pool.query("insert into policy_checks (client_id, ticket_id, kind, input, result, created_by) values ($1,$2,'guidance',$3,$4,$5)",
       [req.user.client_id, c.t.id, { facts: c.facts }, guidance, req.user.id]);
     res.json({ facts: c.facts, guidance });
+  });
+
+  r.post('/tickets/:id/qa', async (req, res) => {
+    const reply = String(req.body?.body || '').trim();
+    if (!reply) return res.status(400).json({ error: 'empty' });
+    const c = await context(req);
+    if (!c) return res.status(404).json({ error: 'not_found' });
+    let qa;
+    try { qa = await reviewReply(ai, { storeName: c.t.store_name, policies: c.policies, facts: c.facts, customerMessage: c.customerMessage, reply }); }
+    catch (e) { console.error('reply QA failed', e.message); qa = { verdict: 'unavailable', issues: [], summary: 'The AI check is not available right now.' }; }
+    const { rows } = await pool.query("insert into policy_checks (client_id, ticket_id, kind, input, result, created_by) values ($1,$2,'qa',$3,$4,$5) returning id",
+      [req.user.client_id, c.t.id, { reply, facts: c.facts }, qa, req.user.id]);
+    res.json({ checkId: rows[0].id, qa });
   });
 
   r.post('/tickets/:id/draft', async (req, res) => {
