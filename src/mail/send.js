@@ -32,6 +32,8 @@ export async function sendReply({ pool, mail, env }, { ticketId, userId, body, c
     providerId = (await mail.gmailSend(inbox, raw, { threadId: t.provider_thread_id, asDraft: !live }))?.id || null;
   } else if (live) {
     await mail.smtpSend(inbox, raw);
+  } else if (inbox.provider === 'forward') {
+    // Test mode for a forwarding store: the draft stays in the desk only (there is no mailbox to save it to).
   } else {
     await mail.imapAppendDraft(inbox, raw);
   }

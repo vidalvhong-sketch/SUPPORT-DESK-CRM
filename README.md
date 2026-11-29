@@ -21,6 +21,8 @@ Phase 1 (this branch): Google sign-in + authenticator 2FA, roles (Admin, Agent, 
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From the client's Google Cloud project (below) |
 | `ANTHROPIC_API_KEY` | From the client's Anthropic account |
 | `ANTHROPIC_MODEL` | `claude-sonnet-5-5` |
+| `INBOUND_DOMAIN` | Domain (or subdomain) that receives forwarded store email, e.g. `desk.youragency.com`. Leave unset until it is set up. |
+| `INBOUND_SECRET` | Long random string shared with the Cloudflare Email Worker. |
 | `BOOTSTRAP_ADMIN_EMAIL` | First admin's Google email (only used while there are no users) |
 | `SEND_MODE` | `draft` for the test period (replies become drafts in the store inbox), `live` at go-live |
 | `SERVICE_READ_ONLY` | `false`; set `true` to pause the workspace (read-only, nothing deleted) |
@@ -67,3 +69,19 @@ bash scripts/test-db.sh   # local PostgreSQL 16 on port 55432
 npm test                  # API and unit tests
 npm run e2e               # browser smoke test (uses system Chrome)
 ```
+
+
+## Email forwarding (recommended way to connect store inboxes)
+
+Each store gets its own address, `<store-key>@INBOUND_DOMAIN`, shown with a Copy button on the Integrations page. The store's support mailbox auto-forwards to it and every email becomes a ticket within seconds. Nothing is polled and no store mailbox password is needed for receiving.
+
+One-time setup (free, Cloudflare):
+
+1. Add your domain to Cloudflare (free plan) and switch the domain's nameservers to Cloudflare's at your registrar.
+2. Cloudflare → the domain → **Email → Email Routing** → enable it (Cloudflare adds the MX/TXT records).
+3. **Workers & Pages → Create → Worker**, paste `cloudflare/email-worker.js`, deploy. In the Worker's **Settings → Variables** add `DESK_URL` = `https://<your-desk>/inbound/email` and `INBOUND_SECRET` (encrypted).
+4. Email Routing → **Routing rules → Catch-all address** → action **Send to a Worker** → pick the worker.
+5. Railway: set `INBOUND_DOMAIN` (the domain from step 1) and the same `INBOUND_SECRET`, then redeploy.
+6. For each store: copy the forwarding address into the store mailbox's auto-forward setting. Gmail sends a confirmation code first; it arrives in the desk as a ticket.
+
+Replies: on each store, **Set up replies** with the store mailbox's SMTP login (Gmail: `smtp.gmail.com`, 465, app password). Replies then go out from the store's own address. Without it, replies are kept in the desk only. Unknown addresses are rejected (the sender gets a bounce); emails that arrive but cannot be imported are listed in `failed_messages`.

@@ -13,8 +13,11 @@ export function realSenders(google, fetchImpl = fetch) {
       const j = await res.json();
       return { id: asDraft ? j.message?.id : j.id };
     },
+    async testSmtp(cfg) {
+      await smtpTransport(cfg).verify();
+    },
     async smtpSend(inbox, raw) {
-      const t = nodemailer.createTransport({ host: inbox.smtp_host, port: inbox.smtp_port || 465, secure: (inbox.smtp_port || 465) === 465, auth: { user: inbox.username, pass: decrypt(inbox.password_enc) } });
+      const t = smtpTransport(inbox);
       await t.sendMail({ envelope: { from: inbox.address, to: extractTo(raw) }, raw });
       return { id: null };
     },
@@ -29,6 +32,11 @@ export function realSenders(google, fetchImpl = fetch) {
       return { id: null };
     },
   };
+}
+
+function smtpTransport(cfg) {
+  const port = cfg.smtp_port || 465;
+  return nodemailer.createTransport({ host: cfg.smtp_host, port, secure: port === 465, auth: { user: cfg.username, pass: cfg.password ?? decrypt(cfg.password_enc) }, connectionTimeout: 15000 });
 }
 
 function extractTo(raw) {

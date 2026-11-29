@@ -2,20 +2,21 @@ import express from 'express';
 import { requireRole } from '../auth/middleware.js';
 import { encrypt } from '../lib/crypto.js';
 import { shopifyQuery, findCustomerOrders, hasShopify } from './shopify.js';
+import { newInboundKey, forwardAddress } from '../mail/inbound.js';
 
 const DOMAIN = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/;
-const view = (s) => ({ id: s.id, name: s.name, shopDomain: s.shop_domain, hasShopify: hasShopify(s), shopifyClientId: s.shopify_client_id, signature: s.signature });
+const view = (s, env) => ({ id: s.id, forwardAddress: forwardAddress(s, env), name: s.name, shopDomain: s.shop_domain, hasShopify: hasShopify(s), shopifyClientId: s.shopify_client_id, signature: s.signature });
 
 export async function listStores(pool, clientId) {
   const { rows } = await pool.query('select * from stores where client_id=$1 order by name', [clientId]);
   return rows;
 }
 
-export function storeRoutes({ pool, shopifyFetch }) {
+export function storeRoutes({ pool, shopifyFetch, env = {} }) {
   const r = express.Router();
   const admin = requireRole('admin');
 
-  r.get('/stores', async (req, res) => res.json({ stores: (await listStores(pool, req.user.client_id)).map(view) }));
+  r.get('/stores', async (req, res) => res.json({ stores: (await listStores(pool, req.user.client_id)).map((s) => view(s, env)) }));
 
   const str = (v) => (v === undefined || v === null ? undefined : String(v).trim());
 
@@ -38,11 +39,17 @@ export function storeRoutes({ pool, shopifyFetch }) {
   r.post('/stores', admin, async (req, res) => {
     const v = validate(req.body || {}, true);
     if (v.field) return res.status(400).json({ error: 'invalid', field: v.field });
-    const { rows } = await pool.query(`insert into stores (client_id, name, shop_domain, shopify_token_enc, shopify_client_id, shopify_client_secret_enc, signature)
-      values ($1,$2,$3,$4,$5,$6,$7) returning id`,
-      [req.user.client_id, v.name, v.domain || null, v.token ? encrypt(v.token) : null, v.clientId || null,
-        v.clientSecret ? encrypt(v.clientSecret) : null, String(req.body.signature || '')]);
-    res.status(201).json({ id: rows[0].id });
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const { rows } = await pool.query(`insert into stores (client_id, name, shop_domain, shopify_token_enc, shopify_client_id, shopify_client_secret_enc, signature, inbound_key)
+          values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
+          [req.user.client_id, v.name, v.domain || null, v.token ? encrypt(v.token) : null, v.clientId || null,
+            v.clientSecret ? encrypt(v.clientSecret) : null, String(req.body.signature || ''), newInboundKey(v.name)]);
+        return res.status(201).json({ id: rows[0].id });
+      } catch (e) {
+        if (e.code !== '23505' || attempt >= 4) throw e; // forwarding key collision: try another
+      }
+    }
   });
 
   r.patch('/stores/:id', admin, async (req, res) => {

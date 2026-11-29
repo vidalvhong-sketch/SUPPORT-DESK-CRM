@@ -11,6 +11,7 @@ import { storeRoutes } from './integrations/stores.js';
 import { inboxRoutes, googleMailRoutes } from './integrations/inboxes.js';
 import { realGoogle } from './integrations/google.js';
 import { realMail } from './mail/real.js';
+import { inboundRoutes } from './mail/inbound.js';
 import { sendReply, SendError } from './mail/send.js';
 import { ticketRoutes } from './tickets/routes.js';
 import { macroRoutes } from './macros.js';
@@ -61,6 +62,7 @@ export function createApp(deps) {
     cookie: { httpOnly: true, sameSite: 'lax', secure: String(env.PUBLIC_URL || '').startsWith('https'), maxAge: 12 * 3600 * 1000 },
   }));
   app.use(readOnlyGuard(env));
+  app.use('/inbound', inboundRoutes({ pool, env }));
   app.use(loadUser(pool));
   app.use('/auth/google-mail', googleMailRoutes({ pool, google, env }));
   app.use('/auth', authRoutes({ pool, google, env, now: deps.now }));
@@ -85,7 +87,7 @@ export function createApp(deps) {
   api.use(macroRoutes({ pool }));
   const ai = deps.ai || realAi({ apiKey: env.ANTHROPIC_API_KEY, model: env.ANTHROPIC_MODEL || 'claude-sonnet-5-5' });
   api.use(replyDeskRoutes({ pool, ai, shopifyFetch: deps.shopifyFetch || fetch, now: deps.now }));
-  api.use(storeRoutes({ pool, shopifyFetch: deps.shopifyFetch || fetch }));
+  api.use(storeRoutes({ pool, shopifyFetch: deps.shopifyFetch || fetch, env }));
   app.locals.api = api;
   if (deps.mountApi) deps.mountApi(api, { pool, env, deps });
   app.use('/api', api);

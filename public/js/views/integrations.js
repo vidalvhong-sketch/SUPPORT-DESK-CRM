@@ -39,12 +39,48 @@ function storeCard(s, inbox) {
     h('div', { class: 'row' }, h('b', {}, 'Shopify: '), s.hasShopify ? h('span', {}, 'connected') : h('span', { class: 'muted' }, 'not connected'),
       h('button', { class: 'btn', type: 'button', onclick: () => mount(shopBox, shopifyForm(s)) }, s.hasShopify ? 'Change Shopify keys' : 'Connect Shopify')),
     shopBox,
-    h('div', {}, h('b', {}, 'Support inbox: '), inbox ? `${inbox.address} (${inbox.provider === 'google' ? 'Google' : 'IMAP/SMTP'})` : 'not connected',
-      inbox?.lastError ? h('p', { class: 'error' }, `Last sync error: ${inbox.lastError}`) : inbox?.lastSyncAt ? h('span', { class: 'muted' }, ` · synced ${when(inbox.lastSyncAt)}`) : null),
-    h('div', { class: 'row' },
-      h('a', { class: 'btn', href: `/auth/google-mail/start?storeId=${s.id}` }, inbox?.provider === 'google' ? 'Reconnect Google' : 'Connect Google mail'),
-      h('button', { class: 'btn', type: 'button', onclick: () => mount(imapBox, imapForm(s)) }, 'Gmail app password / Zoho / other (IMAP)')),
-    imapBox);
+    forwardingBlock(s, inbox),
+    h('details', {}, h('summary', { class: 'muted' }, 'Other ways to connect an inbox (instead of forwarding)'),
+      h('div', {}, h('b', {}, 'Mailbox: '), inbox && inbox.provider !== 'forward' ? `${inbox.address} (${inbox.provider === 'google' ? 'Google' : 'IMAP/SMTP'})` : 'not connected',
+        inbox?.lastError ? h('p', { class: 'error' }, `Last sync error: ${inbox.lastError}`) : inbox?.lastSyncAt ? h('span', { class: 'muted' }, ` · synced ${when(inbox.lastSyncAt)}`) : null),
+      h('div', { class: 'row' },
+        h('a', { class: 'btn', href: `/auth/google-mail/start?storeId=${s.id}` }, inbox?.provider === 'google' ? 'Reconnect Google' : 'Connect Google mail'),
+        h('button', { class: 'btn', type: 'button', onclick: () => mount(imapBox, imapForm(s)) }, 'Gmail app password / Zoho / other (IMAP)')),
+      imapBox));
+}
+
+function forwardingBlock(s, inbox) {
+  const replyBox = h('div', {});
+  const copy = h('button', { class: 'btn', type: 'button', onclick: async () => {
+    try { await navigator.clipboard.writeText(s.forwardAddress); toast('Forwarding address copied.'); } catch { toast(s.forwardAddress); }
+  } }, 'Copy');
+  const replies = inbox?.provider === 'forward' ? `replies go out from ${inbox.address}` : 'not set up yet: replies are saved in the desk only';
+  return h('div', { class: 'card' },
+    h('div', { class: 'row' }, h('b', {}, 'Forward support emails to: '),
+      s.forwardAddress ? [h('code', {}, s.forwardAddress), copy] : h('span', { class: 'muted' }, 'set INBOUND_DOMAIN in Railway to get this store’s address')),
+    h('p', { class: 'muted' }, 'Set the store’s support mailbox (Gmail, Zoho, Outlook…) to auto-forward every email to this address. New emails appear as tickets within seconds. Gmail sends a confirmation code first: it will arrive here as a ticket.'),
+    h('div', { class: 'row' }, h('b', {}, 'Reply settings: '), h('span', { class: inbox?.provider === 'forward' ? '' : 'muted' }, replies),
+      h('button', { class: 'btn', type: 'button', onclick: () => mount(replyBox, replyForm(s, inbox)) }, inbox?.provider === 'forward' ? 'Change' : 'Set up replies')),
+    replyBox);
+}
+
+function replyForm(s, inbox) {
+  const cur = inbox?.provider === 'forward' ? inbox : {};
+  const f = {
+    address: h('input', { class: 'input', type: 'email', required: true, placeholder: 'support@yourstore.com', value: cur.address || '' }),
+    username: h('input', { class: 'input', required: true, value: cur.username || '' }),
+    password: h('input', { class: 'input', type: 'password', required: true, autocomplete: 'new-password' }),
+    smtpHost: h('input', { class: 'input', required: true, placeholder: 'smtp.gmail.com or smtp.zoho.com', value: cur.smtpHost || '' }),
+    smtpPort: h('input', { class: 'input', value: String(cur.smtpPort || 465), inputmode: 'numeric' }),
+  };
+  return h('form', { class: 'card', onsubmit: async (e) => {
+    e.preventDefault();
+    try { await api('POST', '/api/inboxes/forward', { storeId: s.id, ...Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value])) }); toast('Reply settings saved.'); renderIntegrations(); }
+    catch (x) { toast(x.data?.error === 'login_failed' ? 'Could not log in to that mail server. Check the username, app password and server.' : errText(x)); }
+  } }, h('p', { class: 'muted' }, 'The store’s own mailbox sends the replies, so customers see the store’s address. For Gmail use smtp.gmail.com, port 465 and a Google app password.'),
+  h('div', { class: 'grid2' }, field('Reply-from address', f.address), field('Username', f.username), field('App password', f.password),
+    field('SMTP server', f.smtpHost), field('SMTP port', f.smtpPort)),
+  h('button', { class: 'btn primary', type: 'submit' }, 'Test and save'));
 }
 
 function imapForm(s) {
@@ -87,7 +123,7 @@ function addStore() {
   const f = { name: h('input', { class: 'input', required: true }), ...shopifyFields(), signature: h('textarea', { class: 'input', placeholder: 'Email signature for this store' }) };
   return h('form', { onsubmit: async (e) => {
     e.preventDefault();
-    try { await api('POST', '/api/stores', values(f)); await reloadBasics(); toast('Store added. Now connect its support inbox.'); renderIntegrations(); }
+    try { await api('POST', '/api/stores', values(f)); await reloadBasics(); toast('Store added. Copy its forwarding address below.'); renderIntegrations(); }
     catch (x) { toast(storeErr(x)); }
   } }, h('section', {}, h('h2', {}, 'Add a store'),
     h('p', { class: 'muted' }, 'Only the name is required. You can connect Shopify now or later.'),
