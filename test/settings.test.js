@@ -9,7 +9,7 @@ test('public branding has defaults', async () => {
   const { app, close } = await buildApp();
   const res = await request(app).get('/api/branding');
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { companyName: 'Support Desk', accent: '#0B6E64', hasLogo: false, hasBackground: false });
+  assert.deepEqual(res.body, { companyName: 'Support Desk', accent: '#0B6E64', businessType: 'ecommerce', hasLogo: false, hasBackground: false });
   await close();
 });
 
@@ -96,5 +96,19 @@ test('admin manages users and cannot remove last admin', async () => {
   assert.deepEqual(demote.body, { error: 'last_admin' });
   const agent = await loginAs(app, 'agent');
   assert.equal((await agent.get('/api/users')).status, 403);
+  await close();
+});
+
+test('business type: e-commerce by default, admin can switch to general, bad values rejected', async () => {
+  const { app, close } = await buildApp();
+  assert.equal((await request(app).get('/api/branding')).body.businessType, 'ecommerce');
+  const admin = await loginAs(app, 'admin');
+  assert.equal((await admin.put('/api/branding').field('businessType', 'general')).status, 200);
+  assert.equal((await request(app).get('/api/branding')).body.businessType, 'general');
+  const bad = await admin.put('/api/branding').field('businessType', 'retail');
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.field, 'businessType');
+  const agent = await loginAs(app, 'agent');
+  assert.equal((await agent.put('/api/branding').field('businessType', 'ecommerce')).status, 403);
   await close();
 });
