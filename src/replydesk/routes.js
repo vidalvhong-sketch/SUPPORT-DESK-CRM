@@ -1,6 +1,6 @@
 import express from 'express';
 import { requireRole } from '../auth/middleware.js';
-import { findCustomerOrders } from '../integrations/shopify.js';
+import { findCustomerOrders, hasShopify } from '../integrations/shopify.js';
 import { listStores } from '../integrations/stores.js';
 import { orderFacts } from './facts.js';
 import { getGuidance, getDraft } from './ai.js';
@@ -33,7 +33,7 @@ export function replyDeskRoutes({ pool, ai, shopifyFetch, now = () => new Date()
     if (!t) return null;
     const m = (await pool.query("select body_text from messages where ticket_id=$1 order by (direction='in') desc, created_at desc, id desc limit 1", [t.id])).rows[0];
     const policies = (await pool.query('select section, body from policies where store_id=$1 order by id', [t.store_id])).rows;
-    const stores = (await listStores(pool, req.user.client_id)).filter((s) => s.shopify_token_enc);
+    const stores = (await listStores(pool, req.user.client_id)).filter(hasShopify);
     const results = t.email && !t.email.endsWith('@phone.local') ? await findCustomerOrders(stores, t.email, shopifyFetch) : [];
     const facts = orderFacts(results, t.store_id, now());
     return { t, policies, facts, customerMessage: m?.body_text || '' };
