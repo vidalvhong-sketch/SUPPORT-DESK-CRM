@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { OAuth2Client } from 'google-auth-library';
 import { authRoutes } from './auth/routes.js';
 import { publicBrandingRoutes, settingsRoutes } from './settings/routes.js';
+import { storeRoutes } from './integrations/stores.js';
 import { readOnlyGuard, loadUser, requireUser, writersOnly } from './auth/middleware.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../public');
@@ -67,6 +68,7 @@ export function createApp(deps) {
   api.use(requireUser);
   api.use(settingsRoutes({ pool })); // own role checks; observers may save their prefs
   api.use(writersOnly);
+  api.use(storeRoutes({ pool, shopifyFetch: deps.shopifyFetch || fetch }));
   app.locals.api = api;
   if (deps.mountApi) deps.mountApi(api, { pool, env, deps });
   app.use('/api', api);
