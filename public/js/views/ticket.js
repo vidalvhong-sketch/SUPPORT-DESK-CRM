@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { h, mount, when } from '../dom.js';
 import { S, toast, errText, canWrite, isEcom } from '../state.js';
 import { disputePanel } from '../disputes.js';
+import { refundPanel } from '../refunds.js';
 
 export async function renderTicket(area, id, onChange) {
   leaveTicket();
@@ -35,8 +36,8 @@ export async function renderTicket(area, id, onChange) {
     h('div', { class: 'conv-head' }, presenceBanner, activity, h('h2', {}, t.subject), h('div', { class: 'muted' }, [t.storeName, t.channel, [t.customer.name, t.customer.email && !t.customer.email.endsWith('@phone.local') ? `<${t.customer.email}>` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' · '))),
     timeline, canWrite() ? composer(t, isEmail, reload, id, lastSeen, () => { const fresh = Date.now() - lastKey > 8000; lastKey = Date.now(); if (fresh) beat(id); }) : null);
   const side = S.me.role === 'chargeback'
-    ? h('aside', { class: 'side' }, disputePanel(id), customerPanel(t), fields(t, onChange))
-    : h('aside', { class: 'side' }, fields(t, onChange), policyPanel(id), disputePanel(id), customerPanel(t));
+    ? h('aside', { class: 'side' }, disputePanel(id), refundPanel(id), customerPanel(t), fields(t, onChange))
+    : h('aside', { class: 'side' }, fields(t, onChange), policyPanel(id), refundPanel(id), disputePanel(id), customerPanel(t));
   mount(area, conv, side);
   timeline.scrollTop = timeline.scrollHeight;
   startPresence(area, id);

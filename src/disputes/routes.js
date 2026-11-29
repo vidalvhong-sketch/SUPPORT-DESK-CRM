@@ -13,7 +13,7 @@ export function disputeRoutes({ pool }) {
   const editors = requireRole('admin', 'chargeback');
 
   const ticketOf = async (req) => (await pool.query('select id from tickets where id=$1 and client_id=$2', [Number(req.params.id), req.user.client_id])).rows[0];
-  const caseOf = async (ticketId) => (await pool.query(`select d.id, d.status, d.amount::text amount, d.currency, d.reason, to_char(d.due_date, 'YYYY-MM-DD') "dueDate",
+  const caseOf = async (ticketId) => (await pool.query(`select d.id, d.status, d.amount::text amount, d.amount_won::text "amountWon", d.amount_lost::text "amountLost", d.currency, d.reason, to_char(d.due_date, 'YYYY-MM-DD') "dueDate",
       d.order_name "orderName", d.outcome_at "outcomeAt", d.created_at "createdAt", d.updated_at "updatedAt", ${who} "updatedBy"
     from dispute_cases d left join users u on u.id=d.updated_by where d.ticket_id=$1`, [ticketId])).rows[0] || null;
 
@@ -47,6 +47,10 @@ export function disputeRoutes({ pool }) {
       const a = Number(b.amount);
       if (!/^\d+(\.\d{1,2})?$/.test(String(b.amount).trim()) || !Number.isFinite(a) || a < 0 || a > 1e9) return res.status(400).json({ error: 'invalid', field: 'amount' });
     }
+    for (const k of ['amountWon', 'amountLost']) {
+      const v = b[k];
+      if (v !== undefined && v !== null && v !== '' && (!/^\d+(\.\d{1,2})?$/.test(String(v).trim()) || Number(v) > 1e9)) return res.status(400).json({ error: 'invalid', field: k });
+    }
     if (b.currency !== undefined && b.currency !== null && b.currency !== '' && !/^[A-Z]{3}$/.test(String(b.currency))) return res.status(400).json({ error: 'invalid', field: 'currency' });
     if (b.dueDate !== undefined && b.dueDate !== null && b.dueDate !== '' && (!DAY.test(String(b.dueDate)) || Number.isNaN(Date.parse(b.dueDate)))) return res.status(400).json({ error: 'invalid', field: 'dueDate' });
 
@@ -59,6 +63,8 @@ export function disputeRoutes({ pool }) {
       if (b.currency !== undefined) set('currency', blank(b.currency));
       if (b.reason !== undefined) set('reason', blank(b.reason));
       if (b.dueDate !== undefined) set('due_date', blank(b.dueDate));
+      if (b.amountWon !== undefined) set('amount_won', blank(b.amountWon));
+      if (b.amountLost !== undefined) set('amount_lost', blank(b.amountLost));
       if (b.orderName !== undefined) set('order_name', blank(String(b.orderName ?? '').trim().slice(0, 40)));
       if (b.status !== undefined && b.status !== before.status) {
         set('status', b.status);
@@ -67,6 +73,11 @@ export function disputeRoutes({ pool }) {
       }
       set('updated_by', req.user.id);
       await client.query(`update dispute_cases set ${sets.join(', ')}, updated_at=now() where id=$1`, [before.id, ...vals]);
+      // A result with no amount typed in: won keeps the disputed amount, lost/refunded loses it.
+      await client.query(`update dispute_cases set
+          amount_won = case when status='won' and amount_won is null then amount else amount_won end,
+          amount_lost = case when status in ('lost','accepted') and amount_lost is null then amount else amount_lost end
+        where id=$1`, [before.id]);
       await client.query('commit');
     } catch (e) { await client.query('rollback'); throw e; } finally { client.release(); }
     res.json({ dispute: await caseOf(t.id) });
@@ -92,7 +103,7 @@ export function disputeRoutes({ pool }) {
       else return res.status(400).json({ error: 'invalid', field: 'status' });
     }
     if (req.query.storeId) { vals.push(Number(req.query.storeId)); where.push(`t.store_id=$${vals.length}`); }
-    const { rows } = await pool.query(`select d.ticket_id "ticketId", t.subject, s.name "storeName", c.name customer, c.email, d.status, d.amount::text amount, d.currency,
+    const { rows } = await pool.query(`select d.ticket_id "ticketId", t.subject, s.name "storeName", c.name customer, c.email, d.status, d.amount::text amount, d.amount_won::text "amountWon", d.amount_lost::text "amountLost", d.currency,
         d.reason, to_char(d.due_date, 'YYYY-MM-DD') "dueDate", d.order_name "orderName", d.updated_at "updatedAt", ${who} "updatedBy",
         (select n.body from dispute_notes n where n.case_id=d.id order by n.created_at desc, n.id desc limit 1) "lastNote"
       from dispute_cases d join tickets t on t.id=d.ticket_id left join stores s on s.id=t.store_id left join customers c on c.id=t.customer_id

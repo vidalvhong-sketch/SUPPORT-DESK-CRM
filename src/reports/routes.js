@@ -86,8 +86,9 @@ export function reportsRoutes({ pool }) {
         count(*) filter (where d.status='won' and d.outcome_at >= $3 and d.outcome_at < $4)::int won,
         count(*) filter (where d.status='lost' and d.outcome_at >= $3 and d.outcome_at < $4)::int lost,
         count(*) filter (where d.status='accepted' and d.outcome_at >= $3 and d.outcome_at < $4)::int accepted,
-        coalesce(sum(d.amount) filter (where d.status='won' and d.outcome_at >= $3 and d.outcome_at < $4), 0) amount_won,
-        coalesce(sum(d.amount) filter (where d.status in ('lost','accepted') and d.outcome_at >= $3 and d.outcome_at < $4), 0) amount_lost
+        coalesce(sum(d.amount_won) filter (where d.outcome_at >= $3 and d.outcome_at < $4), 0) amount_won,
+        coalesce(sum(d.amount_lost) filter (where d.outcome_at >= $3 and d.outcome_at < $4), 0) amount_lost,
+        coalesce(sum(d.amount) filter (where d.status not in ('won','lost','accepted')), 0) amount_pending
       from dispute_cases d join tickets t on t.id=d.ticket_id where ${scope}`);
     const openRows = await q(`select d.status, count(*)::int n from dispute_cases d join tickets t on t.id=d.ticket_id
       where ${scope} and d.status not in ('won','lost','accepted') group by d.status`, P.slice(0, 2));
@@ -97,11 +98,35 @@ export function reportsRoutes({ pool }) {
       order by d.due_date limit 20`, [P[0], P[1], tz]);
     const decided = dp.won + dp.lost;
 
+    // Refunds logged on tickets: money refunded (store credit kept apart), per day / agent / store / reason.
+    const RF = `refunds f join tickets t on t.id=f.ticket_id where ${scope} and f.created_at >= $3 and f.created_at < $4`;
+    const cur = (rows) => Object.fromEntries(rows.map((x) => [x.currency, Number(x.sum)]));
+    const rTotal = await q(`select f.currency, sum(f.amount) sum, count(*)::int n from ${RF} and f.type='refund' group by f.currency`);
+    const rCredit = await q(`select f.currency, sum(f.amount) sum from ${RF} and f.type='store_credit' group by f.currency`);
+    const rToday = await q(`select f.currency, sum(f.amount) sum from refunds f join tickets t on t.id=f.ticket_id
+      where ${scope} and f.type='refund' and f.created_at >= (now() at time zone $3)::date::timestamp at time zone $3 group by f.currency`, [P[0], P[1], tz]);
+    const rDaily = await q(`select to_char(f.created_at at time zone $5, 'YYYY-MM-DD') as day, f.currency, sum(f.amount) sum, count(*)::int n
+      from ${RF} and f.type='refund' group by 1, 2 order by 1, 2`, P);
+    const rAgent = await q(`select coalesce(nullif(u.name, ''), u.email) as name, f.currency, sum(f.amount) sum, count(*)::int n
+      from refunds f join tickets t on t.id=f.ticket_id left join users u on u.id=f.created_by
+      where ${scope} and f.created_at >= $3 and f.created_at < $4 and f.type='refund' group by 1, 2 order by 3 desc`);
+    const rStore = await q(`select s.name, f.currency, sum(f.amount) sum, count(*)::int n from refunds f join tickets t on t.id=f.ticket_id left join stores s on s.id=t.store_id
+      where ${scope} and f.created_at >= $3 and f.created_at < $4 and f.type='refund' group by 1, 2 order by 3 desc`);
+    const rReason = await q(`select coalesce(f.reason, 'other') reason, f.currency, sum(f.amount) sum, count(*)::int n from ${RF} and f.type='refund' group by 1, 2 order by 3 desc`);
+    const rows4 = (rows) => rows.map((x) => ({ ...x, amount: Number(x.sum), count: x.n, sum: undefined, n: undefined }));
+
     res.json({
       range: { from, to, tz, storeId },
+      refunds: {
+        total: cur(rTotal), count: rTotal.reduce((n, x) => n + x.n, 0), storeCredit: cur(rCredit), today: cur(rToday),
+        daily: rDaily.map((x) => ({ day: x.day, currency: x.currency, amount: Number(x.sum), count: x.n })),
+        byAgent: rows4(rAgent).map(({ name, currency, amount, count }) => ({ name, currency, amount, count })),
+        byStore: rows4(rStore).map(({ name, currency, amount, count }) => ({ name, currency, amount, count })),
+        byReason: rows4(rReason).map(({ reason, currency, amount, count }) => ({ reason, currency, amount, count })),
+      },
       disputes: {
         opened: dp.opened, won: dp.won, lost: dp.lost, accepted: dp.accepted, winRatePct: decided ? Math.round((dp.won / decided) * 100) : null,
-        amountWon: Number(dp.amount_won), amountLost: Number(dp.amount_lost),
+        amountWon: Number(dp.amount_won), amountLost: Number(dp.amount_lost), amountPending: Number(dp.amount_pending),
         openByStatus: Object.fromEntries(openRows.map((x) => [x.status, x.n])), dueSoon,
       },
       summary: { created: sum.created, closed: sum.closed, replies: sum.replies, openNow: sum.open_now, firstResponseMedianMinutes: mins(sum.frt), resolutionMedianMinutes: mins(sum.resolution) },

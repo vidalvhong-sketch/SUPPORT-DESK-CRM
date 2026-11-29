@@ -25,11 +25,11 @@ export async function renderChargebacks() {
   catch { mount(listBox, h('div', { class: 'empty' }, 'Could not load chargebacks.')); return; }
   if (!rows.length) { mount(listBox, h('div', { class: 'empty' }, 'No chargeback cases here.')); return; }
   mount(listBox, h('div', { class: 'scroll' }, h('table', { class: 'tbl' },
-    h('thead', {}, h('tr', {}, ['Ticket', T().one, 'Customer', 'Order', 'Status', 'Amount', 'Evidence due', 'Latest note', 'Updated'].map((c) => h('th', {}, c)))),
+    h('thead', {}, h('tr', {}, ['Ticket', T().one, 'Customer', 'Order', 'Status', 'Disputed', 'Won', 'Lost', 'Evidence due', 'Latest note', 'Updated'].map((c) => h('th', {}, c)))),
     h('tbody', {}, rows.map((d) => h('tr', {},
       h('td', {}, h('a', { href: `#ticket-${d.ticketId}` }, d.subject || `Ticket ${d.ticketId}`)),
       h('td', {}, d.storeName || ''), h('td', {}, d.customer || d.email || ''), h('td', {}, d.orderName || ''),
-      h('td', {}, statusBadge(d.status)), h('td', {}, money(d.amount, d.currency)),
+      h('td', {}, statusBadge(d.status)), h('td', {}, money(d.amount, d.currency)), h('td', {}, money(d.amountWon, d.currency)), h('td', {}, money(d.amountLost, d.currency)),
       h('td', { class: ['won', 'lost', 'accepted'].includes(d.status) ? '' : dueClass(d.dueDate) }, d.dueDate || ''),
       h('td', { class: 'muted clip' }, d.lastNote || ''),
       h('td', { class: 'muted' }, `${ago(d.updatedAt)}${d.updatedBy ? ` · ${d.updatedBy}` : ''}`)))))));
