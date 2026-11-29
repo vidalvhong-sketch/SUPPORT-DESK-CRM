@@ -11,6 +11,7 @@ import { inboxRoutes, googleMailRoutes } from './integrations/inboxes.js';
 import { realGoogle } from './integrations/google.js';
 import { realMail } from './mail/real.js';
 import { sendReply, SendError } from './mail/send.js';
+import { ticketRoutes } from './tickets/routes.js';
 import { readOnlyGuard, loadUser, requireUser, writersOnly } from './auth/middleware.js';
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../public');
@@ -72,6 +73,7 @@ export function createApp(deps) {
       res.status(502).json({ error: 'send_failed' });
     }
   });
+  api.use(ticketRoutes({ pool }));
   api.use(storeRoutes({ pool, shopifyFetch: deps.shopifyFetch || fetch }));
   app.locals.api = api;
   if (deps.mountApi) deps.mountApi(api, { pool, env, deps });

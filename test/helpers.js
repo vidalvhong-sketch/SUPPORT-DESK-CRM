@@ -1,3 +1,4 @@
+import { after } from 'node:test';
 import { getPool } from '../src/db/pool.js';
 import { migrate } from '../src/db/migrate.js';
 import { createApp } from '../src/app.js';
@@ -7,11 +8,15 @@ process.env.NODE_ENV = 'test';
 process.env.SECRET_KEY ||= Buffer.alloc(32, 7).toString('base64');
 process.env.SESSION_SECRET ||= 'test-session-secret';
 
+const openPools = new Set();
+after(async () => { for (const p of openPools) await p.end().catch(() => {}); });
+
 export async function freshDb() {
   const pool = getPool(TEST_DB);
+  openPools.add(pool);
   await pool.query('drop schema if exists public cascade; create schema public;');
   await migrate(pool);
-  return { pool, close: () => pool.end() };
+  return { pool, close: async () => { if (openPools.delete(pool)) await pool.end(); } };
 }
 
 export async function buildApp(overrides = {}) {
