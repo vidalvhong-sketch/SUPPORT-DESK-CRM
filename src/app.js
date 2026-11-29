@@ -12,6 +12,8 @@ import { inboxRoutes, googleMailRoutes } from './integrations/inboxes.js';
 import { realGoogle } from './integrations/google.js';
 import { realMail } from './mail/real.js';
 import { inboundRoutes } from './mail/inbound.js';
+import { attachmentRoutes } from './mail/attachments.js';
+import multer from 'multer';
 import { sendReply, SendError } from './mail/send.js';
 import { ticketRoutes } from './tickets/routes.js';
 import { macroRoutes } from './macros.js';
@@ -73,9 +75,19 @@ export function createApp(deps) {
   api.use(settingsRoutes({ pool })); // own role checks; observers may save their prefs
   api.use(writersOnly);
   api.use(inboxRoutes({ pool, mail }));
-  api.post('/tickets/:id/reply', async (req, res) => {
+  const replyFiles = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 5 } }).array('files', 5);
+  api.post('/tickets/:id/reply', (req, res, next) => {
+    if (!req.is('multipart/form-data')) return next();
+    replyFiles(req, res, (err) => {
+      if (!err) return next();
+      const code = err.code === 'LIMIT_FILE_SIZE' ? 'file_too_large' : ['LIMIT_FILE_COUNT', 'LIMIT_UNEXPECTED_FILE'].includes(err.code) ? 'too_many_files' : 'invalid';
+      res.status(400).json({ error: code });
+    });
+  }, async (req, res) => {
     try {
-      const r = await sendReply({ pool, mail, env }, { ticketId: Number(req.params.id), userId: req.user.id, body: req.body?.body, close: !!req.body?.close, clientId: req.user.client_id });
+      const attachments = (req.files || []).map((f) => ({ filename: f.originalname, contentType: f.mimetype, content: f.buffer, size: f.size }));
+      const close = req.body?.close === true || req.body?.close === 'true';
+      const r = await sendReply({ pool, mail, env }, { ticketId: Number(req.params.id), userId: req.user.id, body: req.body?.body, close, clientId: req.user.client_id, attachments });
       res.json(r);
     } catch (e) {
       if (e instanceof SendError) return res.status({ empty: 400, not_found: 404, no_inbox: 409 }[e.code]).json({ error: e.code });
@@ -84,6 +96,7 @@ export function createApp(deps) {
     }
   });
   api.use(ticketRoutes({ pool }));
+  api.use(attachmentRoutes({ pool }));
   api.use(macroRoutes({ pool }));
   const ai = deps.ai || realAi({ apiKey: env.ANTHROPIC_API_KEY, model: env.ANTHROPIC_MODEL || 'claude-sonnet-5-5' });
   api.use(replyDeskRoutes({ pool, ai, shopifyFetch: deps.shopifyFetch || fetch, now: deps.now }));

@@ -10,12 +10,12 @@ export async function renderTicket(area, id, onChange) {
   const t = d.ticket;
   const isEmail = t.channel === 'email';
   const items = [
-    ...d.messages.map((m) => ({ kind: m.direction, at: m.createdAt, who: m.direction === 'in' ? (t.customer.name || m.from || 'Customer') : (m.sentBy || m.from || 'Agent'), body: m.body, mode: m.mode })),
+    ...d.messages.map((m) => ({ kind: m.direction, at: m.createdAt, who: m.direction === 'in' ? (t.customer.name || m.from || 'Customer') : (m.sentBy || m.from || 'Agent'), body: m.body, mode: m.mode, attachments: m.attachments || [] })),
     ...d.notes.map((n) => ({ kind: 'note', at: n.createdAt, who: n.author.name || 'Agent', body: n.body })),
   ].sort((a, b) => new Date(a.at) - new Date(b.at));
   const timeline = h('div', { class: 'timeline' }, items.length ? items.map((m) => h('article', { class: 'msg ' + m.kind },
     h('header', {}, h('b', {}, m.who), m.kind === 'note' ? h('span', {}, 'internal note') : null, m.mode === 'draft' ? h('span', { class: 'badge draft' }, 'saved as draft') : null, h('span', {}, when(m.at))),
-    h('div', { class: 'tx' }, m.body))) : h('div', { class: 'empty' }, 'No messages yet.'));
+    h('div', { class: 'tx' }, m.body), attachmentList(m.attachments))) : h('div', { class: 'empty' }, 'No messages yet.'));
 
   const conv = h('div', { class: 'conv' },
     h('div', { class: 'conv-head' }, h('h2', {}, t.subject), h('div', { class: 'muted' }, [t.storeName, t.channel, [t.customer.name, t.customer.email && !t.customer.email.endsWith('@phone.local') ? `<${t.customer.email}>` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' · '))),
@@ -30,6 +30,18 @@ function composer(t, isEmail, onChange, id) {
   let mode = modes[0][0];
   const ta = h('textarea', { class: 'input', 'aria-label': 'Message' });
   const close = h('input', { type: 'checkbox' });
+  let files = [];
+  const fileList = h('div', { class: 'files' });
+  const drawFiles = () => mount(fileList, files.map((f, i) => h('span', { class: 'chip' }, `📎 ${f.name} (${kb(f.size)})`,
+    h('button', { class: 'x', type: 'button', 'aria-label': `Remove ${f.name}`, onclick: () => { files.splice(i, 1); drawFiles(); } }, '×'))));
+  const picker = h('input', { type: 'file', multiple: true, hidden: true, onchange: (e) => {
+    const add = [...e.target.files];
+    e.target.value = '';
+    if (files.length + add.length > 5) return toast('You can attach up to 5 files.');
+    if (add.some((f) => f.size > 10 * 1024 * 1024)) return toast('Each file must be 10 MB or smaller.');
+    files = files.concat(add); drawFiles();
+  } });
+  const attach = h('button', { class: 'btn', type: 'button', onclick: () => picker.click() }, 'Attach files');
   const macroSel = h('select', { class: 'input', 'aria-label': 'Insert macro', onchange: async (e) => {
     if (!e.target.value) return;
     try { const r = await api('POST', `/api/macros/${e.target.value}/render`, { ticketId: id }); ta.value = (ta.value ? ta.value + '\n\n' : '') + r.text; } catch (x) { toast(errText(x)); }
@@ -52,7 +64,14 @@ function composer(t, isEmail, onChange, id) {
     try {
       if (mode === 'note') await api('POST', `/api/tickets/${id}/notes`, { body: text });
       else if (mode === 'reply') {
-        const r = await api('POST', `/api/tickets/${id}/reply`, { body: text, close: close.checked });
+        let payload = { body: text, close: close.checked };
+        if (files.length) {
+          payload = new FormData();
+          payload.append('body', text); payload.append('close', String(close.checked));
+          files.forEach((f) => payload.append('files', f, f.name));
+        }
+        const r = await api('POST', `/api/tickets/${id}/reply`, payload);
+        files = []; drawFiles();
         toast(r.mode === 'draft' ? 'Saved as a draft (test mode).' : 'Reply sent.');
       } else {
         await api('POST', `/api/tickets/${id}/log`, { text, direction: mode });
@@ -66,9 +85,11 @@ function composer(t, isEmail, onChange, id) {
   const drawTabs = () => {
     mount(tabs, modes.map(([k, l]) => h('button', { class: 'tab' + (k === mode ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': k === mode ? 'true' : 'false', onclick: () => { mode = k; drawTabs(); } }, l)));
     box.classList.toggle('note', mode === 'note');
+    attach.hidden = mode !== 'reply';
+    fileList.hidden = mode !== 'reply';
     send.textContent = sendLabel();
   };
-  mount(box, tabs, ta, h('div', { class: 'row' }, macroSel, ai, h('span', { class: 'spacer' }), h('label', { class: 'row' }, close, 'and close'), send));
+  mount(box, tabs, ta, fileList, picker, h('div', { class: 'row' }, macroSel, ai, attach, h('span', { class: 'spacer' }), h('label', { class: 'row' }, close, 'and close'), send));
   drawTabs();
   return box;
 }
@@ -131,4 +152,19 @@ function customerPanel(t) {
               o.refunds.length ? h('div', { class: 'muted' }, `Refunded ${o.refunds.map((x) => x.amount).join(', ')}`) : null))])) : h('p', { class: 'muted' }, 'No Shopify stores connected.'));
   }).catch(() => mount(orders, h('p', { class: 'error' }, 'Could not load Shopify orders.')));
   return box;
+}
+
+const kb = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+const IMG = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+
+// Photos show as thumbnails; tiny inline images (signature logos) are hidden; other files are download chips.
+function attachmentList(list = []) {
+  const shown = list.filter((a) => !(a.inline && a.size < 15 * 1024));
+  if (!shown.length) return null;
+  return h('div', { class: 'atts' }, shown.map((a) => {
+    const url = `/api/attachments/${a.id}`;
+    if (a.tooLarge) return h('span', { class: 'chip muted' }, `📎 ${a.filename} (${kb(a.size)}, too large to import)`);
+    if (IMG.includes(a.contentType)) return h('a', { class: 'thumb', href: url, target: '_blank', rel: 'noopener', title: a.filename }, h('img', { src: url, alt: a.filename, loading: 'lazy' }));
+    return h('a', { class: 'chip', href: url, download: a.filename }, `📎 ${a.filename} (${kb(a.size)})`);
+  }));
 }

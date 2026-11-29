@@ -14,5 +14,13 @@ export async function parseRaw(raw) {
     text: m.text || undefined,
     html: m.html || undefined,
     date: m.date || new Date(),
+    attachments: (m.attachments || []).map((a) => ({
+      filename: a.filename || `attachment.${String(a.contentType || 'bin').split('/')[1] || 'bin'}`,
+      contentType: String(a.contentType || 'application/octet-stream').toLowerCase(),
+      size: a.size ?? a.content?.length ?? 0,
+      content: a.content,
+      inline: a.contentDisposition === 'inline',
+      contentId: a.cid || null,
+    })),
   };
 }

@@ -1,3 +1,4 @@
+import { saveAttachments } from './attachments.js';
 import { convert } from 'html-to-text';
 
 export const MAX_BODY = 100000;
@@ -57,6 +58,7 @@ export async function ingestMessage(pool, raw) {
       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) on conflict (client_id, rfc_message_id) do nothing returning id`,
       [m.clientId, ticketId, m.direction, m.from.email, m.to || '', bodyText(m), rfcId, m.inReplyTo || null, m.providerMessageId || null, m.date]);
     if (!ins.rowCount) { await client.query('rollback'); return { ticketId: null, created: false, duplicate: true }; }
+    await saveAttachments(client, { clientId: m.clientId, messageId: ins.rows[0].id, attachments: raw.attachments });
     if (m.direction === 'in') {
       await client.query(`update tickets set status='open', last_message_at=greatest(last_message_at,$2), updated_at=now(),
         provider_thread_id=coalesce(provider_thread_id,$3) where id=$1`, [ticketId, m.date, m.providerThreadId || null]);
