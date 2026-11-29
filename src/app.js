@@ -16,6 +16,7 @@ import { attachmentRoutes } from './mail/attachments.js';
 import { createEventHub } from './events.js';
 import { csatRoutes } from './csat/routes.js';
 import { reportsRoutes } from './reports/routes.js';
+import { disputeRoutes } from './disputes/routes.js';
 import multer from 'multer';
 import { sendReply, SendError } from './mail/send.js';
 import { ticketRoutes } from './tickets/routes.js';
@@ -79,6 +80,7 @@ export function createApp(deps) {
   api.use(requireUser);
   api.use(settingsRoutes({ pool })); // own role checks; observers may save their prefs
   api.use(reportsRoutes({ pool }));
+  api.use(disputeRoutes({ pool })); // own role checks: admins and the chargeback team edit
   const events = createEventHub({ pool });
   api.get('/events', (req, res) => events.handle(req, res));
   api.use(writersOnly);

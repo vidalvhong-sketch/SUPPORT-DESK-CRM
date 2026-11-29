@@ -1,6 +1,7 @@
 import { api } from '../api.js';
 import { h, mount } from '../dom.js';
 import { S, T } from '../state.js';
+import { statusLabel, money } from '../disputes.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}, ...kids) => {
@@ -34,7 +35,7 @@ export async function renderReports() {
     const p = new URLSearchParams({ from: state.from, to: state.to, tz: tz(), ...(state.storeId ? { storeId: state.storeId } : {}) });
     d = await api('GET', `/api/reports?${p}`);
   } catch { mount(body, h('div', { class: 'empty' }, 'Could not load the report. Check the dates.')); return; }
-  mount(body, tiles(d), volume(d), agentTable(d), h('div', { class: 'grid2' }, storeTable(d), channelTable(d)), csatList(d));
+  mount(body, tiles(d), volume(d), chargebackSection(d), agentTable(d), h('div', { class: 'grid2' }, storeTable(d), channelTable(d)), csatList(d));
 }
 
 // One row of filters above everything: date range + store.
@@ -153,4 +154,21 @@ function csatList(d) {
       h('span', { class: 'muted' }, ` · ${r.customer || 'Customer'}${r.agent ? ` · handled by ${r.agent}` : ''}`),
       r.comment ? h('p', { class: 'quote' }, r.comment) : null)))
       : h('p', { class: 'muted' }, S.branding.csatEnabled ? 'No ratings in this range yet.' : 'Satisfaction surveys are off. An admin can turn them on in Settings.'));
+}
+
+// Chargeback results for the range, open cases now, and deadlines in the next 3 days.
+function chargebackSection(d) {
+  const x = d.disputes;
+  if (!x) return null;
+  const open = Object.entries(x.openByStatus);
+  return h('section', { class: 'card' }, h('div', { class: 'row' }, h('h3', {}, 'Chargebacks'), h('span', { class: 'spacer' }), h('a', { class: 'btn', href: '#chargebacks' }, 'Open the case list')),
+    h('div', { class: 'tiles' },
+      tile('Cases opened', String(x.opened)),
+      tile('Won', String(x.won), x.amountWon ? `${money(x.amountWon)} kept` : null),
+      tile('Lost or refunded', String(x.lost + x.accepted), x.amountLost ? `${money(x.amountLost)} lost` : null),
+      tile('Win rate', x.winRatePct === null ? '-' : `${x.winRatePct}%`, 'won ÷ (won + lost)'),
+      tile('Open now', String(open.reduce((n, [, v]) => n + v, 0)), open.map(([k, v]) => `${v} ${statusLabel(k).toLowerCase()}`).join(' · ') || 'none')),
+    x.dueSoon.length ? h('div', {}, h('h4', {}, 'Evidence due in the next 3 days'),
+      h('ul', { class: 'ratings' }, x.dueSoon.map((c) => h('li', {}, h('b', {}, c.dueDate), ' ', h('a', { href: `#ticket-${c.ticketId}` }, c.subject || `Ticket ${c.ticketId}`),
+        h('span', { class: 'muted' }, ` · ${statusLabel(c.status)} · ${money(c.amount, c.currency)}`))))) : null);
 }

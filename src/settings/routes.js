@@ -6,7 +6,7 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const LIMITS = { logo: 2 * 1024 * 1024, background: 5 * 1024 * 1024 };
 const THEMES = ['light', 'dark', 'coffee'];
 const SIZES = ['small', 'normal', 'large'];
-const ROLES = ['admin', 'agent', 'observer'];
+const ROLES = ['admin', 'agent', 'observer', 'chargeback'];
 
 export function publicBrandingRoutes({ pool }) {
   const r = express.Router();
