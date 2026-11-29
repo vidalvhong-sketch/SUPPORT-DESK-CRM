@@ -55,6 +55,8 @@ export function authRoutes({ pool, google, env, now = () => new Date() }) {
     res.json({ needs2fa: true, enrolled: u.totp_enabled });
   });
 
+  r.get('/config', (req, res) => res.json({ googleClientId: env?.GOOGLE_CLIENT_ID || '', sendMode: env?.SEND_MODE === 'live' ? 'live' : 'draft', readOnly: String(env?.SERVICE_READ_ONLY) === 'true' }));
+
   r.post('/logout', (req, res) => { req.session.destroy(() => res.status(204).end()); });
 
   r.get('/me', (req, res) => {

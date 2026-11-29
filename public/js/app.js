@@ -1,0 +1,73 @@
+import { api } from './api.js';
+import { h, mount } from './dom.js';
+import { applyPrefs, applyBranding } from './prefs.js';
+import { S } from './state.js';
+import { renderQueue } from './views/queue.js';
+import { renderSettings } from './views/settings.js';
+import { renderIntegrations } from './views/integrations.js';
+
+const VIEWS = [['open', 'Open'], ['mine', 'Assigned to me'], ['unassigned', 'Unassigned'], ['pending', 'Pending'], ['closed', 'Closed'], ['all', 'All tickets']];
+const CHANNELS = [['', 'All channels'], ['email', 'Email'], ['call', 'Calls'], ['chat', 'Chat'], ['sms', 'SMS']];
+
+export async function refreshCounts() {
+  const p = new URLSearchParams({ storeId: S.storeId, channel: S.channel });
+  S.counts = await api('GET', '/api/tickets/counts?' + p);
+  renderNav();
+}
+
+export function renderNav() {
+  const nav = document.getElementById('nav');
+  const hash = location.hash || '#queue';
+  const inQueue = !hash.startsWith('#settings') && !hash.startsWith('#integrations');
+  const go = (v) => () => { S.view = v; S.page = 1; S.selId = null; location.hash = '#queue'; renderQueue(); renderNav(); };
+  mount(nav,
+    VIEWS.map(([k, l]) => h('button', { class: 'nv' + (inQueue && S.view === k ? ' on' : ''), type: 'button', onclick: go(k) }, h('span', {}, l), h('b', {}, S.counts[k] ?? ''))),
+    h('div', { class: 'nh' }, 'Store'),
+    h('select', { class: 'input', 'aria-label': 'Store filter', onchange: (e) => { S.storeId = e.target.value; S.page = 1; refreshCounts(); renderQueue(); } },
+      h('option', { value: '' }, 'All stores'), S.stores.map((s) => h('option', { value: s.id, selected: String(s.id) === String(S.storeId) }, s.name))),
+    h('div', { class: 'nh' }, 'Channel'),
+    h('select', { class: 'input', 'aria-label': 'Channel filter', onchange: (e) => { S.channel = e.target.value; S.page = 1; refreshCounts(); renderQueue(); } },
+      CHANNELS.map(([k, l]) => h('option', { value: k, selected: k === S.channel }, l))),
+    h('div', { class: 'nh' }, 'Workspace'),
+    h('a', { class: 'nv' + (hash.startsWith('#settings') ? ' on' : ''), href: '#settings' }, h('span', {}, 'Settings')),
+    S.me.role === 'admin' ? h('a', { class: 'nv' + (hash.startsWith('#integrations') ? ' on' : ''), href: '#integrations' }, h('span', {}, 'Integrations')) : null,
+  );
+}
+
+function route() {
+  const hash = location.hash || '#queue';
+  if (hash.startsWith('#settings')) renderSettings();
+  else if (hash.startsWith('#integrations')) renderIntegrations();
+  else {
+    const m = hash.match(/^#ticket-(\d+)$/);
+    S.selId = m ? Number(m[1]) : null;
+    renderQueue();
+  }
+  renderNav();
+}
+
+export async function reloadBasics() {
+  S.branding = await api('GET', '/api/branding');
+  applyBranding(S.branding);
+  S.stores = (await api('GET', '/api/stores')).stores;
+  S.agents = (await api('GET', '/api/agents')).agents;
+}
+
+async function boot() {
+  let me;
+  try { me = await api('GET', '/auth/me', undefined, { noRedirect: true }); } catch { location.href = '/login.html'; return; }
+  if (!me.twoFactorOk) { location.href = '/login.html'; return; }
+  S.me = me;
+  applyPrefs(me);
+  S.config = await api('GET', '/auth/config');
+  await reloadBasics();
+  document.getElementById('me-name').textContent = me.name || me.email;
+  document.getElementById('readonly-banner').hidden = !S.config.readOnly;
+  const badge = document.getElementById('mode-badge');
+  if (S.config.sendMode === 'draft') { badge.hidden = false; badge.textContent = 'Test mode: replies save as drafts'; }
+  document.getElementById('logout').addEventListener('click', async () => { await api('POST', '/auth/logout'); location.href = '/login.html'; });
+  window.addEventListener('hashchange', route);
+  await refreshCounts();
+  route();
+}
+boot();

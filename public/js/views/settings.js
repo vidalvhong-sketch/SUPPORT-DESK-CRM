@@ -1,0 +1,120 @@
+import { api } from '../api.js';
+import { h, mount } from '../dom.js';
+import { applyPrefs } from '../prefs.js';
+import { S, toast, errText, isAdmin } from '../state.js';
+import { reloadBasics } from '../app.js';
+
+const DEFAULT_SECTIONS = ['Refunds', 'Shipping', 'Subscriptions', 'Exchanges'];
+const field = (label, el) => h('label', { class: 'field' }, label, el);
+
+export function renderSettings() {
+  const page = h('div', { class: 'page' }, display(), isAdmin() ? [branding(), users(), macros(), policies()] : null);
+  mount(document.getElementById('main'), page);
+}
+
+function display() {
+  const choice = (name, opts, cur) => h('div', { class: 'choice', role: 'radiogroup' }, opts.map(([v, l]) =>
+    h('label', {}, h('input', { type: 'radio', name, value: v, checked: v === cur, onchange: save }), l)));
+  async function save() {
+    const theme = document.querySelector('input[name=theme]:checked')?.value;
+    const textSize = document.querySelector('input[name=text]:checked')?.value;
+    try { const r = await api('PUT', '/api/me/prefs', { theme, textSize }); S.me.theme = r.theme; S.me.textSize = r.textSize; applyPrefs(r); }
+    catch (x) { toast(errText(x)); }
+  }
+  return h('section', {}, h('h2', {}, 'My display'),
+    h('div', { class: 'field', role: 'group', 'aria-label': 'Theme' }, h('span', {}, 'Theme'), choice('theme', [['light', 'Light'], ['dark', 'Dark'], ['coffee', 'Coffee']], S.me.theme)),
+    h('div', { class: 'field', role: 'group', 'aria-label': 'Text size' }, h('span', {}, 'Text size'), choice('text', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']], S.me.textSize)));
+}
+
+function branding() {
+  const name = h('input', { class: 'input', value: S.branding.companyName, maxlength: '80', required: true });
+  const accent = h('input', { class: 'input', type: 'color', value: S.branding.accent });
+  const logo = h('input', { class: 'input', type: 'file', accept: 'image/png,image/jpeg,image/webp' });
+  const bg = h('input', { class: 'input', type: 'file', accept: 'image/png,image/jpeg,image/webp' });
+  const submit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData();
+    fd.append('companyName', name.value); fd.append('accent', accent.value.toUpperCase());
+    if (logo.files[0]) fd.append('logo', logo.files[0]);
+    if (bg.files[0]) fd.append('background', bg.files[0]);
+    try { await api('PUT', '/api/branding', fd); await reloadBasics(); toast('Branding saved.'); }
+    catch (x) { toast(x.data?.field === 'logo' || x.data?.field === 'background' ? 'Images must be PNG, JPG or WebP (logo up to 2 MB, background up to 5 MB).' : errText(x)); }
+  };
+  return h('form', { onsubmit: submit }, h('section', {}, h('h2', {}, 'Company branding'),
+    h('div', { class: 'grid2' }, field('Company name', name), field('Accent colour', accent), field('Logo', logo), field('Background picture', bg)),
+    h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Save branding'))));
+}
+
+function users() {
+  const sec = h('section', {}, h('h2', {}, 'People'), h('p', { class: 'muted' }, 'Only approved emails can sign in. Everyone sets up an authenticator app on first sign-in.'));
+  const table = h('div', {});
+  const draw = async () => {
+    const { users: list } = await api('GET', '/api/users');
+    const roleSel = (u) => h('select', { class: 'input', onchange: (e) => upd(u.id, { role: e.target.value }) },
+      [['admin', 'Admin'], ['agent', 'Agent'], ['observer', 'Observer (read-only)']].map(([v, l]) => h('option', { value: v, selected: v === u.role }, l)));
+    const upd = async (id, body) => { try { await api('PATCH', `/api/users/${id}`, body); await reloadBasics(); draw(); } catch (x) { toast(errText(x)); draw(); } };
+    mount(table, h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, 'Email'), h('th', {}, 'Name'), h('th', {}, 'Role'), h('th', {}, 'Access'), h('th', {}, '2FA'))),
+      h('tbody', {}, list.map((u) => h('tr', {}, h('td', {}, u.email), h('td', {}, u.name), h('td', {}, roleSel(u)),
+        h('td', {}, h('button', { class: 'btn', type: 'button', onclick: () => upd(u.id, { approved: !u.approved }) }, u.approved ? 'Approved · remove' : 'Removed · approve')),
+        h('td', {}, u.twoFactorEnabled ? 'On' : 'Not yet'))))));
+  };
+  const email = h('input', { class: 'input', type: 'email', required: true, placeholder: 'name@gmail.com' });
+  const name = h('input', { class: 'input', placeholder: 'Name' });
+  const role = h('select', { class: 'input' }, h('option', { value: 'agent' }, 'Agent'), h('option', { value: 'admin' }, 'Admin'), h('option', { value: 'observer' }, 'Observer (read-only)'));
+  const add = h('form', { class: 'row', onsubmit: async (e) => {
+    e.preventDefault();
+    try { await api('POST', '/api/users', { email: email.value, name: name.value, role: role.value, approved: true }); email.value = ''; name.value = ''; await reloadBasics(); draw(); }
+    catch (x) { toast(errText(x)); }
+  } }, email, name, role, h('button', { class: 'btn primary', type: 'submit' }, 'Add person'));
+  sec.append(table, add);
+  draw();
+  return sec;
+}
+
+function macros() {
+  const sec = h('section', {}, h('h2', {}, 'Macros'), h('p', { class: 'muted' }, 'Use {{first_name}} and {{agent}} as placeholders.'));
+  const list = h('div', {});
+  const draw = async () => {
+    const { macros: ms } = await api('GET', '/api/macros');
+    const storeName = (id) => S.stores.find((s) => s.id === id)?.name || 'All stores';
+    mount(list, ms.length ? h('table', { class: 'list' }, h('tbody', {}, ms.map((m) => h('tr', {}, h('td', {}, h('b', {}, m.name), h('div', { class: 'muted' }, m.body.slice(0, 140))), h('td', {}, storeName(m.storeId)),
+      h('td', {}, h('button', { class: 'btn', type: 'button', onclick: async () => { await api('DELETE', `/api/macros/${m.id}`); draw(); } }, 'Delete')))))) : h('p', { class: 'muted' }, 'No macros yet.'));
+  };
+  const name = h('input', { class: 'input', required: true, placeholder: 'Macro name' });
+  const store = h('select', { class: 'input' }, h('option', { value: '' }, 'All stores'), S.stores.map((s) => h('option', { value: s.id }, s.name)));
+  const body = h('textarea', { class: 'input', required: true, placeholder: 'Hi {{first_name}},\n\n…\n\n{{agent}}' });
+  const add = h('form', { onsubmit: async (e) => {
+    e.preventDefault();
+    try { await api('POST', '/api/macros', { name: name.value, body: body.value, storeId: store.value ? Number(store.value) : null }); name.value = ''; body.value = ''; draw(); }
+    catch (x) { toast(errText(x)); }
+  } }, h('div', { class: 'grid2' }, field('Name', name), field('Store', store)), field('Text', body), h('button', { class: 'btn primary', type: 'submit' }, 'Add macro'));
+  sec.append(list, add);
+  draw();
+  return sec;
+}
+
+function policies() {
+  const sec = h('section', {}, h('h2', {}, 'Store policies'), h('p', { class: 'muted' }, 'The Reply Desk checks customer messages and AI drafts against these rules.'));
+  if (!S.stores.length) { sec.append(h('p', { class: 'muted' }, 'Add a store on the Integrations page first.')); return sec; }
+  const store = h('select', { class: 'input', onchange: () => load() }, S.stores.map((s) => h('option', { value: s.id }, s.name)));
+  const box = h('div', { class: 'grid2' });
+  let rows = [];
+  const draw = () => mount(box, rows.map((r, i) => h('div', { class: 'card' },
+    h('input', { class: 'input', value: r.section, 'aria-label': 'Section name', oninput: (e) => { rows[i].section = e.target.value; } }),
+    h('textarea', { class: 'input', value: r.body, 'aria-label': r.section + ' policy', oninput: (e) => { rows[i].body = e.target.value; } }))));
+  const load = async () => {
+    const { sections } = await api('GET', `/api/stores/${store.value}/policies`);
+    const names = sections.map((s) => s.section);
+    rows = [...sections.map((s) => ({ ...s })), ...DEFAULT_SECTIONS.filter((n) => !names.includes(n)).map((n) => ({ section: n, body: '' }))];
+    draw();
+  };
+  const save = async () => {
+    try { await api('PUT', `/api/stores/${store.value}/policies`, { sections: rows.filter((r) => r.section.trim() && r.body.trim()) }); toast('Policies saved.'); load(); }
+    catch (x) { toast(errText(x)); }
+  };
+  sec.append(field('Store', store), box, h('div', { class: 'row' },
+    h('button', { class: 'btn', type: 'button', onclick: () => { rows.push({ section: 'New section', body: '' }); draw(); } }, 'Add section'),
+    h('button', { class: 'btn primary', type: 'button', onclick: save }, 'Save policies')));
+  load();
+  return sec;
+}

@@ -1,4 +1,5 @@
 import express from 'express';
+import 'express-async-errors';
 import helmet from 'helmet';
 import session from 'express-session';
 import connectPg from 'connect-pg-simple';
@@ -87,5 +88,12 @@ export function createApp(deps) {
   app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 
   app.use(express.static(publicDir));
+  app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    if (err.code === '23503' && req.method === 'DELETE') return res.status(409).json({ error: 'in_use' });
+    if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad_json' });
+    if (!(String(env.NODE_ENV) === 'test')) console.error(err);
+    res.status(500).json({ error: 'server_error' });
+  });
   return app;
 }

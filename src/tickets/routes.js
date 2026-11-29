@@ -5,6 +5,11 @@ import { toCsv } from './csv.js';
 export function ticketRoutes({ pool }) {
   const r = express.Router();
 
+  r.get('/agents', async (req, res) => {
+    const { rows } = await pool.query("select id, name, email from users where client_id=$1 and approved and role<>'observer' order by lower(coalesce(nullif(name,''), email))", [req.user.client_id]);
+    res.json({ agents: rows.map((u) => ({ id: u.id, name: u.name || u.email })) });
+  });
+
   r.get('/tickets', async (req, res) => {
     const page = Math.max(1, Number(req.query.page) || 1);
     res.json(await listTickets(pool, req.user, req.query, { limit: 50, offset: (page - 1) * 50 }));
@@ -47,6 +52,17 @@ export function ticketRoutes({ pool }) {
     const own = await pool.query('select 1 from tickets where id=$1 and client_id=$2', [req.params.id, req.user.client_id]);
     if (!own.rowCount) return res.status(404).json({ error: 'not_found' });
     const { rows } = await pool.query('insert into notes (client_id, ticket_id, author_id, body) values ($1,$2,$3,$4) returning id', [req.user.client_id, req.params.id, req.user.id, body.slice(0, 20000)]);
+    res.status(201).json({ id: rows[0].id });
+  });
+
+  r.post('/tickets/:id/log', async (req, res) => {
+    const text = String(req.body?.text || '').trim();
+    if (!text) return res.status(400).json({ error: 'invalid', field: 'text' });
+    const t = (await pool.query("select id from tickets where id=$1 and client_id=$2", [req.params.id, req.user.client_id])).rows[0];
+    if (!t) return res.status(404).json({ error: 'not_found' });
+    const dir = req.body?.direction === 'out' ? 'out' : 'in';
+    const { rows } = await pool.query("insert into messages (client_id, ticket_id, direction, body_text, sent_by, mode) values ($1,$2,$3,$4,$5,'logged') returning id", [req.user.client_id, t.id, dir, text.slice(0, 100000), req.user.id]);
+    await pool.query("update tickets set last_message_at=now(), updated_at=now(), status=case when $2='in' then 'open' else status end where id=$1", [t.id, dir]);
     res.status(201).json({ id: rows[0].id });
   });
 

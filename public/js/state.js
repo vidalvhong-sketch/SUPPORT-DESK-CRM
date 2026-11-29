@@ -1,0 +1,20 @@
+export const S = {
+  me: null, config: null, branding: null, stores: [], agents: [],
+  view: 'open', storeId: '', channel: '', q: '', page: 1, selId: null, counts: {},
+};
+let tt;
+export function toast(msg) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg; el.classList.add('on');
+  clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), 3200);
+}
+export const ERRORS = {
+  read_only: 'This workspace is read-only right now.', forbidden: 'You do not have permission to do that.',
+  no_inbox: "This store has no inbox connected yet.", send_failed: 'The email provider did not accept the message. Try again.',
+  empty: 'Write something first.', login_failed: 'Could not sign in to that mailbox. Check the server, port and app password.',
+  last_admin: 'At least one admin must remain.', exists: 'That email is already added.',
+};
+export const errText = (e) => ERRORS[e?.message] || (e?.data?.field ? `Please check ${e.data.field}.` : 'Something went wrong.');
+export const isAdmin = () => S.me?.role === 'admin';
+export const canWrite = () => S.me && S.me.role !== 'observer' && !S.config?.readOnly;
