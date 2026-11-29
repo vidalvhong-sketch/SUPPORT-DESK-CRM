@@ -1,11 +1,15 @@
+// Cells that start with = + - @ (or tab/CR) are prefixed with ' so spreadsheets don't run them as formulas.
 const safe = (s) => (/^[=+\-@\t\r]/.test(s) ? "'" + s : s);
 const q = (v) => '"' + safe(String(v ?? '')).replace(/"/g, '""') + '"';
-export const CSV_HEADER = ['Ticket', 'Store', 'Channel', 'Status', 'Priority', 'Assignee', 'Tags', 'Customer', 'Email', 'Subject', 'Last activity'];
-export function toCsv(tickets) {
+export const BOM = '﻿'; // lets Excel read accents and emoji correctly
+export const CSV_HEADER = ['Ticket', 'Store', 'Channel', 'Status', 'Priority', 'Assignee', 'Tags', 'Customer', 'Email', 'Subject',
+  'Created', 'Last activity', 'Closed', 'Customer messages', 'Agent replies', 'First response (min)', 'Satisfaction'];
+
+export function toCsv(rows) {
   const lines = [CSV_HEADER.map(q).join(',')];
-  for (const t of tickets) {
-    lines.push([t.id, t.storeName, t.channel, t.status, t.priority, t.assignee?.name || '', t.tags.join('; '), t.customer.name, t.customer.email, t.subject,
-      t.lastMessageAt ? new Date(t.lastMessageAt).toISOString() : ''].map(q).join(','));
+  for (const r of rows) {
+    lines.push([r.id, r.store, r.channel, r.status, r.priority, r.assignee, (r.tags || []).join('; '), r.customer, r.email, r.subject,
+      r.created, r.activity, r.closed, r.customerMessages, r.agentReplies, r.firstResponseMin, r.rating].map(q).join(','));
   }
-  return lines.join('\n') + '\n';
+  return BOM + lines.join('\n') + '\n';
 }
