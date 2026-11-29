@@ -54,10 +54,12 @@ function branding() {
     h('option', { value: 'ecommerce', selected: S.branding.businessType !== 'general' }, 'E-commerce (stores + Shopify)'),
     h('option', { value: 'general', selected: S.branding.businessType === 'general' }, 'General business (inboxes only, no Shopify)'));
   const qa = h('input', { type: 'checkbox', checked: S.branding.replyQa !== false });
+  const csat = h('input', { type: 'checkbox', checked: !!S.branding.csatEnabled });
+  const csatDelay = h('select', { class: 'input' }, [[0, 'right after closing'], [60, '1 hour after closing'], [240, '4 hours after closing'], [1440, '1 day after closing']].map(([v, l]) => h('option', { value: v, selected: Number(S.branding.csatDelayMinutes ?? 60) === v }, l)));
   const submit = async (e) => {
     e.preventDefault();
     const fd = new FormData();
-    fd.append('replyQa', String(qa.checked));
+    fd.append('replyQa', String(qa.checked)); fd.append('csatEnabled', String(csat.checked)); fd.append('csatDelayMinutes', csatDelay.value);
     fd.append('companyName', name.value); fd.append('accent', accent.value.toUpperCase()); fd.append('businessType', kind.value);
     if (logo.files[0]) fd.append('logo', logo.files[0]);
     if (bg.files[0]) fd.append('background', bg.files[0]);
@@ -68,6 +70,8 @@ function branding() {
   return h('form', { onsubmit: submit }, h('section', {}, h('h2', {}, 'Company branding'),
     h('div', { class: 'grid2' }, field('Company name', name), field('Business type', kind), field('Accent colour', accent), field('Logo', logo), field('Background picture', bg)),
     h('label', { class: 'row' }, qa, 'Check every reply with AI before it is sent (policy, order facts, tone)'),
+    h('label', { class: 'row' }, csat, 'Email customers a 1–5 satisfaction survey when an email ticket is closed (live mode only)'),
+    field('Send the survey', csatDelay),
     h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Save branding'))));
 }
 
