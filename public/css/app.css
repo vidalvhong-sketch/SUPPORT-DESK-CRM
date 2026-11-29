@@ -153,3 +153,35 @@ table.list th, table.list td { text-align: left; padding: 8px; border-bottom: 1p
 .qa .row { margin-top: 8px; }
 
 .activity { display: block; width: 100%; text-align: left; font: inherit; font-size: .85rem; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--acc, #0B6E64); background: var(--bg); color: var(--ink); cursor: pointer; margin-bottom: 8px; }
+
+/* Reports */
+.reports .filters { gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.reports .filters .input { width: auto; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.tile { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 2px; background: var(--bg); }
+.tile .tl { font-size: .8rem; color: var(--mut); }
+.tile .tv { font-size: 1.5rem; color: var(--ink); }
+.tile .ts { font-size: .75rem; color: var(--mut); }
+.reports .card { margin-bottom: 14px; }
+.tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.tbl th, .tbl td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.tbl th { color: var(--mut); font-weight: 500; }
+.scroll { overflow-x: auto; }
+.ratings { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.ratings .quote { margin: 4px 0 0; color: var(--mut); font-style: italic; }
+/* chart: palette slots 1-2, validated on the light (#fff), coffee (#F5EEE6) and dark (#0B1726) surfaces */
+.viz-root { --series-1: #257de0; --series-2: #f47230; }
+:root[data-theme=dark] .viz-root { --series-1: #338ced; --series-2: #e76624; }
+.chart-wrap { position: relative; }
+.chart { width: 100%; height: auto; display: block; }
+.chart .s1 { fill: var(--series-1); }
+.chart .s2 { fill: var(--series-2); }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .ax { fill: var(--mut); font-size: 11px; }
+.chart .hit { fill: transparent; }
+.chart .hit.on { fill: var(--ink); fill-opacity: .06; }
+.tip { position: absolute; top: 0; transform: translateX(-50%); background: var(--ink); color: var(--bg); font-size: .8rem; padding: 4px 8px; border-radius: 6px; pointer-events: none; white-space: nowrap; }
+.legend { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--ink); margin-right: 8px; }
+.legend .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.legend .sw.s1 { background: var(--series-1); }
+.legend .sw.s2 { background: var(--series-2); margin-left: 8px; }

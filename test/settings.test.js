@@ -9,7 +9,7 @@ test('public branding has defaults', async () => {
   const { app, close } = await buildApp();
   const res = await request(app).get('/api/branding');
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { companyName: 'Support Desk', accent: '#0B6E64', businessType: 'ecommerce', replyQa: true, hasLogo: false, hasBackground: false });
+  assert.deepEqual(res.body, { companyName: 'Support Desk', accent: '#0B6E64', businessType: 'ecommerce', replyQa: true, csatEnabled: false, csatDelayMinutes: 60, hasLogo: false, hasBackground: false });
   await close();
 });
 

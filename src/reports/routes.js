@@ -1,0 +1,101 @@
+import express from 'express';
+import { requireRole } from '../auth/middleware.js';
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const tzCache = new Map();
+const mins = (v) => (v === null || v === undefined ? null : Math.round(Number(v)));
+
+// Team performance for a date range: volume, speed, per agent/store/channel, QA and CSAT.
+// Admins and observers only. Ranges are whole days in the viewer's time zone.
+export function reportsRoutes({ pool }) {
+  const r = express.Router();
+
+  async function validTz(tz) {
+    if (tzCache.has(tz)) return tzCache.get(tz);
+    const ok = (await pool.query('select 1 from pg_timezone_names where name=$1', [tz])).rowCount > 0;
+    tzCache.set(tz, ok);
+    return ok;
+  }
+
+  r.get('/reports', requireRole('admin', 'observer'), async (req, res) => {
+    const { from, to } = req.query;
+    const tz = String(req.query.tz || 'UTC');
+    if (!DAY.test(from || '') || !DAY.test(to || '') || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) return res.status(400).json({ error: 'invalid', field: 'dates' });
+    const span = (Date.parse(to) - Date.parse(from)) / 86400000;
+    if (span < 0 || span > 366) return res.status(400).json({ error: 'invalid', field: 'dates' });
+    if (tz.length > 64 || !(await validTz(tz))) return res.status(400).json({ error: 'invalid', field: 'tz' });
+    const storeId = req.query.storeId ? Number(req.query.storeId) : null;
+    if (req.query.storeId && !Number.isInteger(storeId)) return res.status(400).json({ error: 'invalid', field: 'storeId' });
+
+    // $1 client, $2 store or null, $3 range start, $4 range end (exclusive), $5 tz
+    const bounds = (await pool.query("select ($1::date)::timestamp at time zone $3 as s, ($2::date + 1)::timestamp at time zone $3 as e", [from, to, tz])).rows[0];
+    const P = [req.user.client_id, storeId, bounds.s, bounds.e, tz];
+    const scope = 't.client_id=$1 and ($2::int is null or t.store_id=$2)';
+    const q = async (sql, params = P.slice(0, 4)) => (await pool.query(sql, params)).rows;
+
+    // First response per ticket created in range: first customer message -> first agent message after it.
+    const FRT = `with created as (select t.* from tickets t where ${scope} and t.created_at >= $3 and t.created_at < $4),
+      firsts as (select c.id, c.store_id, c.channel,
+        (select min(m.created_at) from messages m where m.ticket_id=c.id and m.direction='in') first_in from created c),
+      resp as (select f.*, o.created_at first_out, o.sent_by responder from firsts f
+        left join lateral (select m.created_at, m.sent_by from messages m where m.ticket_id=f.id and m.direction='out' and f.first_in is not null and m.created_at >= f.first_in
+          order by m.created_at, m.id limit 1) o on true)`;
+
+    const [sum] = await q(`${FRT} select
+        (select count(*) from created)::int created,
+        (select count(*) from tickets t where ${scope} and t.closed_at >= $3 and t.closed_at < $4)::int closed,
+        (select count(*) from messages m join tickets t on t.id=m.ticket_id where ${scope} and m.direction='out' and m.created_at >= $3 and m.created_at < $4)::int replies,
+        (select count(*) from tickets t where ${scope} and t.status <> 'closed')::int open_now,
+        (select percentile_cont(0.5) within group (order by extract(epoch from first_out - first_in) / 60) from resp where first_out is not null) frt,
+        (select percentile_cont(0.5) within group (order by extract(epoch from t.closed_at - t.created_at) / 60) from tickets t where ${scope} and t.closed_at >= $3 and t.closed_at < $4) resolution`);
+
+    const agents = await q(`${FRT} select u.id, coalesce(nullif(u.name, ''), u.email) as name,
+        (select count(*) from messages m join tickets t on t.id=m.ticket_id where ${scope} and m.sent_by=u.id and m.direction='out' and m.created_at >= $3 and m.created_at < $4)::int replies,
+        (select count(*) from tickets t where ${scope} and t.assignee_id=u.id and t.closed_at >= $3 and t.closed_at < $4)::int closed,
+        (select percentile_cont(0.5) within group (order by extract(epoch from first_out - first_in) / 60) from resp where responder=u.id) frt,
+        (select count(*) from policy_checks p join tickets t on t.id=p.ticket_id where ${scope} and p.kind='qa' and p.created_by=u.id and p.created_at >= $3 and p.created_at < $4)::int qa_checks,
+        (select count(*) from policy_checks p join tickets t on t.id=p.ticket_id where ${scope} and p.kind='qa' and p.created_by=u.id and p.outcome='sent_with_issues' and p.created_at >= $3 and p.created_at < $4)::int qa_overrides,
+        (select avg(s.rating) from csat_surveys s join tickets t on t.id=s.ticket_id where ${scope} and s.agent_id=u.id and s.answered_at >= $3 and s.answered_at < $4) csat_avg,
+        (select count(*) from csat_surveys s join tickets t on t.id=s.ticket_id where ${scope} and s.agent_id=u.id and s.answered_at >= $3 and s.answered_at < $4)::int csat_count
+      from users u where u.client_id=$1 and u.role in ('admin', 'agent') order by name`);
+
+    const stores = await q(`${FRT} select s.id, s.name, (select count(*) from created c where c.store_id=s.id)::int created,
+        (select percentile_cont(0.5) within group (order by extract(epoch from first_out - first_in) / 60) from resp where resp.store_id=s.id and first_out is not null) frt
+      from stores s where s.client_id=$1 and ($2::int is null or s.id=$2) order by s.name`);
+
+    const channels = await q(`select t.channel, count(*)::int created from tickets t where ${scope} and t.created_at >= $3 and t.created_at < $4 group by t.channel order by t.channel`);
+
+    const daily = await q(`select to_char(d, 'YYYY-MM-DD') as day,
+        (select count(*) from tickets t where ${scope} and t.created_at >= $3 and t.created_at < $4 and (t.created_at at time zone $5)::date = d)::int created,
+        (select count(*) from tickets t where ${scope} and t.closed_at >= $3 and t.closed_at < $4 and (t.closed_at at time zone $5)::date = d)::int closed
+      from generate_series($6::date, $7::date, interval '1 day') d order by d`, [...P, from, to]);
+
+    const [qa] = await q(`select count(*)::int checks, count(*) filter (where p.result->>'verdict'='pass')::int passed,
+        count(*) filter (where p.outcome='sent_with_issues')::int sent_with_issues
+      from policy_checks p join tickets t on t.id=p.ticket_id where ${scope} and p.kind='qa' and p.created_at >= $3 and p.created_at < $4`);
+
+    const [cs] = await q(`select count(*)::int n, avg(s.rating) avg, count(*) filter (where s.rating >= 4)::int happy
+      from csat_surveys s join tickets t on t.id=s.ticket_id where ${scope} and s.answered_at >= $3 and s.answered_at < $4`);
+    const recent = await q(`select s.rating, s.comment, s.answered_at, t.id ticket_id, t.subject, c.name customer, coalesce(nullif(u.name, ''), u.email) agent
+      from csat_surveys s join tickets t on t.id=s.ticket_id left join customers c on c.id=t.customer_id left join users u on u.id=s.agent_id
+      where ${scope} and s.answered_at >= $3 and s.answered_at < $4 order by s.answered_at desc limit 20`);
+
+    res.json({
+      range: { from, to, tz, storeId },
+      summary: { created: sum.created, closed: sum.closed, replies: sum.replies, openNow: sum.open_now, firstResponseMedianMinutes: mins(sum.frt), resolutionMedianMinutes: mins(sum.resolution) },
+      daily,
+      byAgent: agents.filter((a) => a.replies || a.closed || a.qa_checks || a.csat_count).map((a) => ({
+        id: a.id, name: a.name, replies: a.replies, closed: a.closed, firstResponseMedianMinutes: mins(a.frt),
+        qaChecks: a.qa_checks, qaOverrides: a.qa_overrides, csatAvg: a.csat_avg === null ? null : Math.round(Number(a.csat_avg) * 10) / 10, csatCount: a.csat_count,
+      })),
+      byStore: stores.map((s) => ({ id: s.id, name: s.name, created: s.created, firstResponseMedianMinutes: mins(s.frt) })),
+      byChannel: channels,
+      qa: { checks: qa.checks, passed: qa.passed, sentWithIssues: qa.sent_with_issues },
+      csat: {
+        count: cs.n, average: cs.avg === null ? null : Math.round(Number(cs.avg) * 10) / 10, satisfiedPct: cs.n ? Math.round((cs.happy / cs.n) * 100) : null,
+        recent: recent.map((x) => ({ rating: x.rating, comment: x.comment, answeredAt: x.answered_at, ticketId: x.ticket_id, subject: x.subject, customer: x.customer, agent: x.agent })),
+      },
+    });
+  });
+  return r;
+}

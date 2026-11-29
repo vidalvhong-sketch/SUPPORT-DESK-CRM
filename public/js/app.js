@@ -6,6 +6,7 @@ import { renderQueue } from './views/queue.js';
 import { renderSettings } from './views/settings.js';
 import { renderIntegrations } from './views/integrations.js';
 import { startLive } from './live.js';
+import { renderReports } from './views/reports.js';
 
 const VIEWS = [['open', 'Open'], ['mine', 'Assigned to me'], ['unassigned', 'Unassigned'], ['pending', 'Pending'], ['closed', 'Closed'], ['all', 'All tickets']];
 const CHANNELS = [['', 'All channels'], ['email', 'Email'], ['call', 'Calls'], ['chat', 'Chat'], ['sms', 'SMS']];
@@ -19,7 +20,7 @@ export async function refreshCounts() {
 export function renderNav() {
   const nav = document.getElementById('nav');
   const hash = location.hash || '#queue';
-  const inQueue = !hash.startsWith('#settings') && !hash.startsWith('#integrations');
+  const inQueue = !hash.startsWith('#settings') && !hash.startsWith('#integrations') && !hash.startsWith('#reports');
   const go = (v) => () => { S.view = v; S.page = 1; S.selId = null; location.hash = '#queue'; renderQueue(); renderNav(); };
   mount(nav,
     VIEWS.map(([k, l]) => h('button', { class: 'nv' + (inQueue && S.view === k ? ' on' : ''), type: 'button', onclick: go(k) }, h('span', {}, l), h('b', {}, S.counts[k] ?? ''))),
@@ -30,6 +31,7 @@ export function renderNav() {
     h('select', { class: 'input', 'aria-label': 'Channel filter', onchange: (e) => { S.channel = e.target.value; S.page = 1; refreshCounts(); renderQueue(); } },
       CHANNELS.map(([k, l]) => h('option', { value: k, selected: k === S.channel }, l))),
     h('div', { class: 'nh' }, 'Workspace'),
+    ['admin', 'observer'].includes(S.me.role) ? h('a', { class: 'nv' + (hash.startsWith('#reports') ? ' on' : ''), href: '#reports' }, h('span', {}, 'Reports')) : null,
     h('a', { class: 'nv' + (hash.startsWith('#settings') ? ' on' : ''), href: '#settings' }, h('span', {}, 'Settings')),
     S.me.role === 'admin' ? h('a', { class: 'nv' + (hash.startsWith('#integrations') ? ' on' : ''), href: '#integrations' }, h('span', {}, 'Integrations')) : null,
   );
@@ -39,6 +41,7 @@ function route() {
   const hash = location.hash || '#queue';
   if (hash.startsWith('#settings')) renderSettings();
   else if (hash.startsWith('#integrations')) renderIntegrations();
+  else if (hash.startsWith('#reports')) renderReports();
   else {
     const m = hash.match(/^#ticket-(\d+)$/);
     S.selId = m ? Number(m[1]) : null;

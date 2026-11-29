@@ -14,6 +14,8 @@ import { realMail } from './mail/real.js';
 import { inboundRoutes } from './mail/inbound.js';
 import { attachmentRoutes } from './mail/attachments.js';
 import { createEventHub } from './events.js';
+import { csatRoutes } from './csat/routes.js';
+import { reportsRoutes } from './reports/routes.js';
 import multer from 'multer';
 import { sendReply, SendError } from './mail/send.js';
 import { ticketRoutes } from './tickets/routes.js';
@@ -67,6 +69,7 @@ export function createApp(deps) {
   }));
   app.use(readOnlyGuard(env));
   app.use('/inbound', inboundRoutes({ pool, env }));
+  app.use('/csat', csatRoutes({ pool }));
   app.use(loadUser(pool));
   app.use('/auth/google-mail', googleMailRoutes({ pool, google, env }));
   app.use('/auth', authRoutes({ pool, google, env, now: deps.now }));
@@ -75,6 +78,7 @@ export function createApp(deps) {
   const api = express.Router();
   api.use(requireUser);
   api.use(settingsRoutes({ pool })); // own role checks; observers may save their prefs
+  api.use(reportsRoutes({ pool }));
   const events = createEventHub({ pool });
   api.get('/events', (req, res) => events.handle(req, res));
   api.use(writersOnly);
@@ -127,7 +131,7 @@ export function createApp(deps) {
     if (res.headersSent) return next(err);
     if (err.code === '23503' && req.method === 'DELETE') return res.status(409).json({ error: 'in_use' });
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad_json' });
-    if (!(String(env.NODE_ENV) === 'test')) console.error(err);
+    if (!(String(env.NODE_ENV) === 'test') || process.env.DEBUG_ERRORS) console.error(err);
     res.status(500).json({ error: 'server_error' });
   });
   return app;
