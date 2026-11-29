@@ -6,7 +6,7 @@ export function ticketRoutes({ pool }) {
   const r = express.Router();
 
   r.get('/agents', async (req, res) => {
-    const { rows } = await pool.query("select id, name, email from users where client_id=$1 and approved and role<>'observer' order by lower(coalesce(nullif(name,''), email))", [req.user.client_id]);
+    const { rows } = await pool.query("select id, name, email from users where client_id=$1 and approved and role in ('admin','agent') order by lower(coalesce(nullif(name,''), email))", [req.user.client_id]);
     res.json({ agents: rows.map((u) => ({ id: u.id, name: u.name || u.email })) });
   });
 
@@ -33,7 +33,7 @@ export function ticketRoutes({ pool }) {
     if (b.priority !== undefined) { if (!PRIORITIES.includes(b.priority)) return res.status(400).json({ error: 'invalid', field: 'priority' }); set('priority', b.priority); }
     if (b.assigneeId !== undefined) {
       if (b.assigneeId !== null) {
-        const u = await pool.query("select 1 from users where id=$1 and client_id=$2 and approved and role<>'observer'", [b.assigneeId, req.user.client_id]);
+        const u = await pool.query("select 1 from users where id=$1 and client_id=$2 and approved and role in ('admin','agent')", [b.assigneeId, req.user.client_id]);
         if (!u.rowCount) return res.status(400).json({ error: 'invalid', field: 'assigneeId' });
       }
       set('assignee_id', b.assigneeId);

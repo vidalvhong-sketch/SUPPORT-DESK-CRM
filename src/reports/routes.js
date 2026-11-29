@@ -80,8 +80,30 @@ export function reportsRoutes({ pool }) {
       from csat_surveys s join tickets t on t.id=s.ticket_id left join customers c on c.id=t.customer_id left join users u on u.id=s.agent_id
       where ${scope} and s.answered_at >= $3 and s.answered_at < $4 order by s.answered_at desc limit 20`);
 
+    // Chargebacks: cases opened and results reached in the range; open cases and deadlines as of now.
+    const [dp] = await q(`select
+        count(*) filter (where d.created_at >= $3 and d.created_at < $4)::int opened,
+        count(*) filter (where d.status='won' and d.outcome_at >= $3 and d.outcome_at < $4)::int won,
+        count(*) filter (where d.status='lost' and d.outcome_at >= $3 and d.outcome_at < $4)::int lost,
+        count(*) filter (where d.status='accepted' and d.outcome_at >= $3 and d.outcome_at < $4)::int accepted,
+        coalesce(sum(d.amount) filter (where d.status='won' and d.outcome_at >= $3 and d.outcome_at < $4), 0) amount_won,
+        coalesce(sum(d.amount) filter (where d.status in ('lost','accepted') and d.outcome_at >= $3 and d.outcome_at < $4), 0) amount_lost
+      from dispute_cases d join tickets t on t.id=d.ticket_id where ${scope}`);
+    const openRows = await q(`select d.status, count(*)::int n from dispute_cases d join tickets t on t.id=d.ticket_id
+      where ${scope} and d.status not in ('won','lost','accepted') group by d.status`, P.slice(0, 2));
+    const dueSoon = await q(`select d.ticket_id "ticketId", t.subject, d.status, to_char(d.due_date, 'YYYY-MM-DD') "dueDate", d.amount::text amount, d.currency
+      from dispute_cases d join tickets t on t.id=d.ticket_id
+      where ${scope} and d.status not in ('won','lost','accepted') and d.due_date is not null and d.due_date <= (now() at time zone $3)::date + 3
+      order by d.due_date limit 20`, [P[0], P[1], tz]);
+    const decided = dp.won + dp.lost;
+
     res.json({
       range: { from, to, tz, storeId },
+      disputes: {
+        opened: dp.opened, won: dp.won, lost: dp.lost, accepted: dp.accepted, winRatePct: decided ? Math.round((dp.won / decided) * 100) : null,
+        amountWon: Number(dp.amount_won), amountLost: Number(dp.amount_lost),
+        openByStatus: Object.fromEntries(openRows.map((x) => [x.status, x.n])), dueSoon,
+      },
       summary: { created: sum.created, closed: sum.closed, replies: sum.replies, openNow: sum.open_now, firstResponseMedianMinutes: mins(sum.frt), resolutionMedianMinutes: mins(sum.resolution) },
       daily,
       byAgent: agents.filter((a) => a.replies || a.closed || a.qa_checks || a.csat_count).map((a) => ({

@@ -22,4 +22,4 @@ export const T = () => (isEcom()
   ? { one: 'Store', many: 'Stores', all: 'All stores', lower: 'store' }
   : { one: 'Inbox', many: 'Inboxes', all: 'All inboxes', lower: 'inbox' });
 export const isAdmin = () => S.me?.role === 'admin';
-export const canWrite = () => S.me && S.me.role !== 'observer' && !S.config?.readOnly;
+export const canWrite = () => !!S.me && ['admin', 'agent'].includes(S.me.role) && !S.config?.readOnly;

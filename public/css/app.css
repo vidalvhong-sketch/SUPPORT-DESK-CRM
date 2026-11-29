@@ -188,3 +188,21 @@ table.list th, table.list td { text-align: left; padding: 8px; border-bottom: 1p
 
 .download { max-width: 640px; display: grid; gap: 12px; }
 .download .row { gap: 8px; flex-wrap: wrap; }
+
+/* Chargebacks */
+.dispute h4 { margin: 12px 0 4px; font-size: .9rem; }
+.dispute form { display: grid; gap: 8px; }
+.dnotes { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; font-size: .9rem; }
+.dnote { display: grid; gap: 6px; margin-top: 8px; }
+.badge.dstat { border: 1px solid var(--line); }
+.badge.dstat.won { background: #e3f4e6; color: #0b5d1e; border-color: #0b5d1e; }
+.badge.dstat.lost, .badge.dstat.accepted { background: #fde8e8; color: #9b1c1c; border-color: #9b1c1c; }
+.badge.dstat.pending_docs { background: #fff4dc; color: #7a4b00; border-color: #b45309; }
+:root[data-theme=dark] .badge.dstat.won { background: #0f2e18; color: #8fe0a0; }
+:root[data-theme=dark] .badge.dstat.lost, :root[data-theme=dark] .badge.dstat.accepted { background: #3a1313; color: #f6a5a5; }
+:root[data-theme=dark] .badge.dstat.pending_docs { background: #3a2a0a; color: #f5c96b; }
+.due-soon { color: #b45309; font-weight: 600; }
+.overdue { color: #b91c1c; font-weight: 600; }
+.chargebacks .tabs { margin: 8px 0 12px; flex-wrap: wrap; }
+.chargebacks .row .input { width: auto; }
+td.clip { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
