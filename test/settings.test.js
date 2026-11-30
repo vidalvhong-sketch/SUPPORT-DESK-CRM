@@ -112,3 +112,17 @@ test('business type: e-commerce by default, admin can switch to general, bad val
   assert.equal((await agent.put('/api/branding').field('businessType', 'ecommerce')).status, 403);
   await close();
 });
+
+test('each person has their own theme and text size; changing yours does not change anyone else', async () => {
+  const { app, close } = await buildApp();
+  const ana = await loginAs(app, 'agent', 'ana@example.com');
+  const ben = await loginAs(app, 'agent', 'ben@example.com');
+  const boss = await loginAs(app, 'admin', 'boss@example.com');
+  assert.equal((await ana.put('/api/me/prefs').send({ theme: 'dark', textSize: 'large' })).status, 200);
+  assert.equal((await boss.put('/api/me/prefs').send({ theme: 'coffee', textSize: 'small' })).status, 200);
+  const me = async (a) => { const b = (await a.get('/auth/me')).body; return [b.theme, b.textSize]; };
+  assert.deepEqual(await me(ana), ['dark', 'large']);
+  assert.deepEqual(await me(boss), ['coffee', 'small']);
+  assert.deepEqual(await me(ben), ['light', 'normal'], 'untouched by the others');
+  await close();
+});
