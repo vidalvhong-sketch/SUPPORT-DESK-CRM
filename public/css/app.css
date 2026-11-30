@@ -233,3 +233,5 @@ td.clip { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-spa
 .help-sec h3 { margin: 0 0 8px; }
 .help-sec ol, .help-sec ul { padding-left: 20px; display: grid; gap: 6px; margin: 6px 0; }
 .help-sec p { margin: 8px 0; line-height: 1.5; }
+.help-sec h4 { margin: 14px 0 4px; font-size: .95rem; }
+.help-sec .tbl td { vertical-align: top; }

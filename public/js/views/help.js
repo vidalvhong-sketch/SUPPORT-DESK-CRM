@@ -1,5 +1,7 @@
 import { h, mount } from '../dom.js';
-import { S, T } from '../state.js';
+import { S, T, isEcom } from '../state.js';
+
+const isEcomHelp = () => isEcom();
 
 // Help Center: the agent guide built into the desk. Sections are shown by access level; a search box filters them.
 const b = (t) => h('b', {}, t);
@@ -83,12 +85,58 @@ function sections() {
       p('The panel shows ', b('Pending'), ', ', b('Won'), ' and ', b('Lost'), ' amounts; the Reports page totals them, with the win rate and deadlines coming up.'),
       S.me.role === 'chargeback' ? p('Your access: you can read every ticket and update only the Chargeback panel. You cannot reply to customers or change tickets or settings.') : null,
     ] },
-    { id: 'admin', title: 'For admins', roles: ['admin'], body: [
-      ul([b('Add people:'), ' Settings → People. Pick Admin, Agent, Chargeback team or View only. Also add their email in Google Cloud → Google Auth Platform → Audience → Test users, or Google blocks their sign-in.'],
-        [b(`Add a ${store}:`), ' Integrations → Add. Connect its email (forwarding address, or Gmail app password / Zoho / IMAP) and, for e-commerce, its Shopify keys.'],
-        [b('Policies and macros:'), ` Settings. The policy check and the AI check only know what is written in each ${store}'s policies.`],
-        [b('Reports:'), ' volume, response times, per-agent results, refunds, chargebacks and customer satisfaction, for any date range in your time zone.'],
-        [b('Branding and options:'), ' Settings → Company branding: name, logo, background, business type, AI check before sending, satisfaction surveys.']),
+    { id: 'integrations', title: 'Integrations: connecting stores, email and Shopify', roles: ['admin'], body: [
+      p('Everything here is on the ', b('Integrations'), ' page (admins only). Each ', store, ' has its own card with its email and, for e-commerce, its Shopify connection.'),
+      h('h4', {}, `1. Add a ${store}`),
+      ol(['Integrations → ', b(`Add ${store === 'store' ? 'a store' : 'an inbox'}`), `: type the name (for example the brand, or "Sales"). Only the name is required.`],
+        ['Optional: an email ', b('Signature'), ' added under every reply from this ', store, '.'],
+        ['Click ', b(`Add ${store}`), '. Its card appears at the top of the page.']),
+      h('h4', {}, '2. Connect its email: pick one way'),
+      table(['Way', 'Best when', 'How'], [
+        ['Forwarding (recommended)', 'any provider: Gmail, Google Workspace, Zoho, Outlook', 'copy the address shown under "Forward support emails to" (Copy button) into the mailbox’s auto-forward setting. Gmail: Settings → Forwarding and POP/IMAP → Add a forwarding address; Gmail then sends a confirmation code, which arrives here as a ticket. Needs the hosting domain to be set up first; until then the box says so.'],
+        ['Gmail app password (IMAP)', 'a Gmail mailbox, today, no domain needed', 'in the mailbox’s Google Account: Security → 2-Step Verification on → App passwords → create "Support Desk". Then on the card: Other ways to connect an inbox → Gmail app password / Zoho / other (IMAP). IMAP imap.gmail.com 993, SMTP smtp.gmail.com 465, the full email as username, the app password → Test and connect.'],
+        ['Zoho or other IMAP', 'Zoho Mail or any mailbox with IMAP/SMTP', 'same form. Zoho: imap.zoho.com 993 and smtp.zoho.com 465 with a Zoho app password. Others: ask the email provider for their IMAP/SMTP servers.'],
+      ]),
+      p('With an IMAP connection, new emails arrive within about a minute; with forwarding, within seconds. If the card shows a red sync error, reconnect the mailbox with a new app password.'),
+      h('h4', {}, '3. Set up replies (forwarding only)'),
+      ol(['On the card: ', b('Set up replies'), '.'],
+        ['Reply-from address = the store’s support email; username = same; ', b('App password'), ' = that mailbox’s app password; SMTP server and port (Gmail: smtp.gmail.com, 465; Zoho: smtp.zoho.com, 465).'],
+        [b('Test and save'), '. Replies now go out from the ', store, '’s own address. Without this, replies stay inside the desk.']),
+      isEcomHelp() ? h('div', {},
+        h('h4', {}, '4. Connect Shopify (read-only)'),
+        ol(['The store owner creates one app in Shopify: any store’s admin → Settings → Apps → Develop apps → ', b('Build apps using Dev Dashboard'), ' → Create app "Support Desk".'],
+          ['Admin API scopes (read-only): read_customers, read_orders, read_fulfillments, read_shopify_payments_disputes. Release the version and install the app on every store. One app covers all stores in the same Shopify account.'],
+          ['The owner sends you the app’s ', b('Client ID'), ' and ', b('Client secret'), ' through a secure channel.'],
+          ['On each store’s card: ', b('Connect Shopify'), ' → the store’s ', b('.myshopify.com'), ' address, Client ID, Client secret → ', b('Save Shopify'), ' → ', b('Test Shopify'), ' should say "Connected".']),
+        p('The desk can only read orders, customers, fulfillment and disputes; it cannot change anything in Shopify.')) : null,
+      h('h4', {}, 'Removing'),
+      p(b('Remove'), ' on a card disconnects its email. A ', store, ' that already has tickets can’t be deleted, so its history stays intact.'),
+      h('h4', {}, 'Coming next'),
+      p('Twilio phone and SMS, a live chat widget, Outlook sign-in, Chargeblast dispute alerts, Slack and webhooks for Zapier.'),
+    ] },
+    { id: 'settings', title: 'Settings admins can change', roles: ['admin'], body: [
+      p('Open ', b('Settings'), ' in the left menu. Agents and other roles only see My display; admins see everything below.'),
+      table(['Setting', 'Where', 'What it does and how'], [
+        ['Company name', 'Company branding', 'shown at the top of the desk, the sign-in page, survey emails and this Help Center. Type it, then Save branding.'],
+        ['Logo and background picture', 'Company branding', 'choose a PNG, JPEG or WebP file for each, then Save branding. The background shows behind the top bar and on the sign-in page.'],
+        ['Accent colour', 'Company branding', 'the colour of buttons and highlights. Pick a colour, then Save branding.'],
+        ['Business type', 'Company branding', 'E-commerce = stores + Shopify. General business = plain inboxes (Support, Sales…), no Shopify anywhere. The page reloads after you change it.'],
+        ['AI check before sending', 'Company branding', 'tick "Check every reply with AI before it is sent" to review each reply against the policies and order facts before it goes out. Untick to switch off.'],
+        ['Satisfaction surveys', 'Company branding', 'tick "Email customers a 1–5 satisfaction survey" and choose when (right away, 1 hour, 4 hours, 1 day after closing). Only sent in live mode, for email tickets.'],
+        ['People and access', 'People', 'type an email (+ name), pick Agent, Admin, Chargeback team or View only, click Add person. Change someone’s role with the dropdown in their row; "Approved · remove" blocks them from signing in (click again to let them back). The 2FA column shows who finished setup.'],
+        [`${T().one} policies`, `${T().one} policies`, `choose a ${store}, fill in each section (Refunds, Returns, Shipping…), Add section for anything else, then Save policies. The policy check and the AI check only know what is written here, so keep it exact (days, conditions, exceptions).`],
+        ['Macros', 'Macros', `saved replies agents insert with "Insert macro…". Give a name and the text, optionally limit it to one ${store}, then Add macro.`],
+        ['Theme, text size, notifications', 'My display', 'per person: Light, Dark or Coffee; Small, Normal or Large text; desktop notifications on or off. Everyone can change their own.'],
+      ]),
+      p(b('Also remember:'), ' every new person must be added in Google Cloud → Google Auth Platform → Audience → ', b('Test users'), ' as well as in People, or Google blocks their sign-in.'),
+      h('h4', {}, 'Hosting settings (done by whoever hosts the desk)'),
+      p('These live in the hosting account (Railway → the desk’s service → Variables), not in Settings. Ask your provider to change them:'),
+      table(['Setting', 'What it controls'], [
+        ['SEND_MODE', '"draft" = test mode (replies saved as drafts, nothing reaches customers); "live" = replies and surveys are really sent.'],
+        ['ANTHROPIC_API_KEY', 'turns on Check policy, Draft with AI and the AI check before sending.'],
+        ['INBOUND_DOMAIN + INBOUND_SECRET', 'turns on the forwarding addresses (needs a domain with Cloudflare Email Routing).'],
+        ['GOOGLE_CLIENT_ID / SECRET', 'the "Sign in with Google" button.'],
+      ]),
     ] },
     { id: 'rules', title: 'House rules', roles: TEAM, body: [
       ul('Never promise a refund, replacement or discount the policy doesn\'t allow; when unsure, add an internal note and ask your lead.',

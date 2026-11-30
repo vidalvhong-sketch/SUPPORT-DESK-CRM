@@ -14,6 +14,16 @@ test('Help Center is in the menu, shows sections for the role, and search filter
   await agent.getByLabel('Search help').fill('zzzz');
   await expect(agent.getByText('Nothing matches')).toBeVisible();
 
+  const admin = await (await browser.newContext()).newPage();
+  await admin.request.post('/auth/test-login', { data: { email: 'boss@example.com', role: 'admin', name: 'Boss' } });
+  await admin.goto('/#help');
+  await expect(admin.getByRole('heading', { name: 'Integrations: connecting stores, email and Shopify' })).toBeVisible();
+  await expect(admin.getByRole('heading', { name: 'Settings admins can change' })).toBeVisible();
+  await admin.getByLabel('Search help').fill('app password');
+  await expect(admin.getByRole('heading', { name: 'Answering a ticket' })).toBeHidden();
+  await expect(admin.getByRole('heading', { name: 'Integrations: connecting stores, email and Shopify' })).toBeVisible();
+  await expect(agent.getByRole('heading', { name: 'Settings admins can change' })).toHaveCount(0);
+
   const cb = await (await browser.newContext()).newPage();
   await cb.request.post('/auth/test-login', { data: { email: 'cb@example.com', role: 'chargeback', name: 'Carla' } });
   await cb.goto('/#help');
