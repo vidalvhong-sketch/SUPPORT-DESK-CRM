@@ -27,7 +27,7 @@ export async function renderQueue({ keepTicket = false } = {}) {
     mount(head,
       h('div', { class: 'row' }, h('h2', {}, LABELS[S.view] || 'Tickets'), h('span', { class: 'spacer' }),
         h('button', { class: 'btn', type: 'button', onclick: () => downloadForm(area) }, 'Download'),
-        canWrite() ? h('button', { class: 'btn', type: 'button', onclick: () => logForm(area) }, 'Log call, chat, SMS') : null),
+        canWrite() ? h('button', { class: 'btn', type: 'button', onclick: () => logForm(area) }, 'New ticket') : null),
       search);
     head.dataset.view = S.view;
   }
@@ -55,31 +55,62 @@ export async function renderQueue({ keepTicket = false } = {}) {
   else { area.dataset.id = ''; mount(area, h('div', { class: 'empty' }, 'Pick a ticket from the queue.')); }
 }
 
+// New ticket: send a new email to a customer, or log a call, chat or SMS.
 function logForm(area) {
   area.dataset.id = 'log';
   const f = {
-    channel: h('select', { class: 'input' }, h('option', { value: 'call' }, 'Call'), h('option', { value: 'chat' }, 'Chat'), h('option', { value: 'sms' }, 'SMS')),
+    channel: h('select', { class: 'input' }, h('option', { value: 'email' }, 'Email (send a new email)'), h('option', { value: 'call' }, 'Call (log it)'),
+      h('option', { value: 'chat' }, 'Chat (log it)'), h('option', { value: 'sms' }, 'SMS (log it)')),
     direction: h('select', { class: 'input' }, h('option', { value: 'in' }, 'Customer reached out'), h('option', { value: 'out' }, 'We reached out')),
     storeId: h('select', { class: 'input' }, S.stores.map((s) => h('option', { value: s.id }, s.name))),
     customerName: h('input', { class: 'input', required: true }),
-    contact: h('input', { class: 'input', placeholder: 'Phone or email' }),
+    contact: h('input', { class: 'input' }),
     subject: h('input', { class: 'input', required: true }),
-    text: h('textarea', { class: 'input', required: true, placeholder: 'Summary or pasted transcript' }),
+    text: h('textarea', { class: 'input', required: true, rows: '8' }),
   };
+  const field = (label, el) => h('label', { class: 'field' }, h('span', {}, label), el);
+  const dirField = field('Direction', f.direction);
+  const contactField = field('Customer email', f.contact);
+  const textField = field('Message', f.text);
+  const hint = h('p', { class: 'muted' });
+  const button = h('button', { class: 'btn primary', type: 'submit' });
+  const sync = () => {
+    const email = f.channel.value === 'email';
+    dirField.hidden = email;
+    contactField.firstChild.textContent = email ? 'Customer email' : 'Phone or email';
+    f.contact.type = email ? 'email' : 'text';
+    f.contact.required = email;
+    f.contact.placeholder = email ? 'customer@example.com' : '+1 555 0100 or email';
+    textField.firstChild.textContent = email ? 'Message' : 'What was said';
+    f.text.placeholder = email ? 'Write the email. The store signature is added automatically.' : 'Summary or pasted transcript';
+    hint.textContent = email
+      ? (S.config?.sendMode === 'live' ? 'The email is sent from the store’s support address. Customer replies come back into this ticket.' : 'Test mode: the email is saved as a draft and not sent.')
+      : 'This records the conversation as a ticket; nothing is sent to the customer.';
+    button.textContent = email ? (S.config?.sendMode === 'live' ? 'Send email' : 'Save email draft') : 'Create ticket';
+  };
+  f.channel.onchange = sync;
+  sync();
   const submit = async (e) => {
     e.preventDefault();
+    button.disabled = true;
     try {
       const r = await api('POST', '/api/tickets', Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value])));
       await refreshCounts();
+      const { toast } = await import('../state.js');
+      if (f.channel.value === 'email') toast(S.config?.sendMode === 'live' ? 'Email sent.' : 'Saved as a draft (test mode).');
       location.hash = '#ticket-' + r.id;
-    } catch (x) { const { toast, errText } = await import('../state.js'); toast(errText(x)); }
+    } catch (x) {
+      const { toast, errText } = await import('../state.js');
+      const MSG = { no_inbox: `This ${T().lower} has no email connected yet (Integrations).`, send_failed: 'The email could not be sent. Check the inbox connection in Integrations.' };
+      toast(x.data?.field === 'contact' ? 'Enter a valid customer email address.' : MSG[x.data?.error] || errText(x));
+      button.disabled = false;
+    }
   };
-  const field = (label, el) => h('label', { class: 'field' }, label, el);
   mount(area, h('form', { class: 'page', onsubmit: submit }, h('section', {},
-    h('h2', {}, 'Log a call, chat or SMS'),
-    h('div', { class: 'grid2' }, field('Channel', f.channel), field('Direction', f.direction), field(T().one, f.storeId), field('Customer name', f.customerName), field('Phone or email', f.contact), field('Subject', f.subject)),
-    field('What was said', f.text),
-    h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'submit' }, 'Create ticket'), h('button', { class: 'btn', type: 'button', onclick: () => renderQueue() }, 'Cancel')))));
+    h('h2', {}, 'New ticket'),
+    h('div', { class: 'grid2' }, field('Channel', f.channel), dirField, field(T().one, f.storeId), field('Customer name', f.customerName), contactField, field('Subject', f.subject)),
+    textField, hint,
+    h('div', { class: 'row' }, button, h('button', { class: 'btn', type: 'button', onclick: () => renderQueue() }, 'Cancel')))));
 }
 
 // Download tickets for Excel / Google Sheets: date range + the same filters as the queue (pre-filled from it).
