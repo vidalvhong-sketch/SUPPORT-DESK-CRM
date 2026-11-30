@@ -223,3 +223,13 @@ td.clip { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-spa
 .rf-line .x { margin-left: auto; }
 .rf-amount { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; }
 .refund-form h4 { margin: 8px 0 0; font-size: .9rem; }
+
+/* Help Center */
+.help { max-width: 860px; display: grid; gap: 12px; }
+.help-toc { display: flex; flex-wrap: wrap; gap: 6px; }
+.help-toc a { font-size: .85rem; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); text-decoration: none; }
+.help-toc a:hover { border-color: var(--acc, #0B6E64); }
+.help-sec { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; background: var(--bg); }
+.help-sec h3 { margin: 0 0 8px; }
+.help-sec ol, .help-sec ul { padding-left: 20px; display: grid; gap: 6px; margin: 6px 0; }
+.help-sec p { margin: 8px 0; line-height: 1.5; }
