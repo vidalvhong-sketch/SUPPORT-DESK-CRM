@@ -20,7 +20,8 @@ export function reportsRoutes({ pool }) {
 
   const bad = (field) => Object.assign(new Error('invalid'), { status: 400, field });
 
-  async function computeReport(user, query) {
+  // Dates are whole days in the viewer's time zone; returns the exact start/end instants.
+  async function rangeOf(query) {
     const { from, to } = query;
     const tz = String(query.tz || 'UTC');
     if (!DAY.test(from || '') || !DAY.test(to || '') || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) throw bad('dates');
@@ -29,9 +30,13 @@ export function reportsRoutes({ pool }) {
     if (tz.length > 64 || !(await validTz(tz))) throw bad('tz');
     const storeId = query.storeId ? Number(query.storeId) : null;
     if (query.storeId && !Number.isInteger(storeId)) throw bad('storeId');
-
-    // $1 client, $2 store or null, $3 range start, $4 range end (exclusive), $5 tz
     const bounds = (await pool.query("select ($1::date)::timestamp at time zone $3 as s, ($2::date + 1)::timestamp at time zone $3 as e", [from, to, tz])).rows[0];
+    return { from, to, tz, storeId, bounds };
+  }
+
+  async function computeReport(user, query) {
+    const { from, to, tz, storeId, bounds } = await rangeOf(query);
+    // $1 client, $2 store or null, $3 range start, $4 range end (exclusive), $5 tz
     const P = [user.client_id, storeId, bounds.s, bounds.e, tz];
     const scope = 't.client_id=$1 and ($2::int is null or t.store_id=$2)';
     const q = async (sql, params = P.slice(0, 4)) => (await pool.query(sql, params)).rows;
@@ -79,6 +84,24 @@ export function reportsRoutes({ pool }) {
 
     const [cs] = await q(`select count(*)::int n, avg(s.rating) avg, count(*) filter (where s.rating >= 4)::int happy
       from csat_surveys s join tickets t on t.id=s.ticket_id where ${scope} and s.answered_at >= $3 and s.answered_at < $4`);
+    // Stars per agent (who the survey is credited to) and overall.
+    const starRows = await q(`select s.agent_id, coalesce(nullif(u.name, ''), u.email, 'No agent') as name, s.rating, count(*)::int n,
+        count(*) filter (where coalesce(trim(s.comment), '') <> '')::int said
+      from csat_surveys s join tickets t on t.id=s.ticket_id left join users u on u.id=s.agent_id
+      where ${scope} and s.answered_at >= $3 and s.answered_at < $4 and s.rating is not null group by 1, 2, 3`);
+    const blank = () => ({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 });
+    const stars = blank();
+    const agentStars = new Map();
+    for (const x of starRows) {
+      stars[x.rating] += x.n;
+      const k = x.agent_id ?? 'none';
+      if (!agentStars.has(k)) agentStars.set(k, { id: x.agent_id, name: x.name, count: 0, sum: 0, happy: 0, comments: 0, stars: blank() });
+      const a = agentStars.get(k);
+      a.count += x.n; a.sum += x.rating * x.n; a.happy += x.rating >= 4 ? x.n : 0; a.comments += x.said; a.stars[x.rating] += x.n;
+    }
+    const csatByAgent = [...agentStars.values()].map(({ sum, happy, ...a }) => ({ ...a, average: Math.round((sum / a.count) * 10) / 10, happyPct: Math.round((happy / a.count) * 100) }))
+      .sort((a, b) => b.average - a.average || b.count - a.count);
+
     const recent = await q(`select s.rating, s.comment, s.answered_at, t.id ticket_id, t.subject, c.name customer, coalesce(nullif(u.name, ''), u.email) agent
       from csat_surveys s join tickets t on t.id=s.ticket_id left join customers c on c.id=t.customer_id left join users u on u.id=s.agent_id
       where ${scope} and s.answered_at >= $3 and s.answered_at < $4 order by s.answered_at desc limit 20`);
@@ -155,6 +178,7 @@ export function reportsRoutes({ pool }) {
       byChannel: channels,
       qa: { checks: qa.checks, passed: qa.passed, sentWithIssues: qa.sent_with_issues },
       csat: {
+        stars, byAgent: csatByAgent,
         count: cs.n, average: cs.avg === null ? null : Math.round(Number(cs.avg) * 10) / 10, satisfiedPct: cs.n ? Math.round((cs.happy / cs.n) * 100) : null,
         recent: recent.map((x) => ({ rating: x.rating, comment: x.comment, answeredAt: x.answered_at, ticketId: x.ticket_id, subject: x.subject, customer: x.customer, agent: x.agent })),
       },
@@ -167,10 +191,38 @@ export function reportsRoutes({ pool }) {
     try { res.json(await computeReport(req.user, req.query)); } catch (e) { if (e.status === 400) return send400(res, e); throw e; }
   });
 
+  // Every survey answer in the range (newest first) with filters: agent, stars, store, only with a comment.
+  async function feedback(user, query, { limit, offset }) {
+    const { storeId, bounds } = await rangeOf(query);
+    const vals = [user.client_id, storeId, bounds.s, bounds.e];
+    const where = ['t.client_id=$1', '($2::int is null or t.store_id=$2)', 's.answered_at >= $3', 's.answered_at < $4', 's.rating is not null'];
+    if (query.agentId) { const a = Number(query.agentId); if (!Number.isInteger(a)) throw bad('agentId'); vals.push(a); where.push(`s.agent_id=$${vals.length}`); }
+    if (query.stars) {
+      const list = String(query.stars).split(',').map(Number);
+      if (!list.length || list.some((n) => !Number.isInteger(n) || n < 1 || n > 5)) throw bad('stars');
+      vals.push(list); where.push(`s.rating = any($${vals.length}::int[])`);
+    }
+    if (query.withComment === 'true') where.push("coalesce(trim(s.comment), '') <> ''");
+    const w = where.join(' and ');
+    const from = `from csat_surveys s join tickets t on t.id=s.ticket_id left join customers c on c.id=t.customer_id left join users u on u.id=s.agent_id left join stores st on st.id=t.store_id where ${w}`;
+    const total = (await pool.query(`select count(*)::int n ${from}`, vals)).rows[0].n;
+    const { rows } = await pool.query(`select s.rating, s.comment, s.answered_at "answeredAt", t.id "ticketId", t.subject, c.name customer,
+        coalesce(nullif(u.name, ''), u.email) agent, st.name store ${from} order by s.answered_at desc, s.id desc limit ${limit} offset ${offset}`, vals);
+    return { total, items: rows };
+  }
+
+  r.get('/reports/feedback', requireRole('admin', 'observer'), async (req, res) => {
+    const size = Math.min(200, Math.max(1, Number(req.query.pageSize) || 50));
+    const page = Math.max(1, Number(req.query.page) || 1);
+    try { res.json({ page, pageSize: size, ...(await feedback(req.user, req.query, { limit: size, offset: (page - 1) * size })) }); }
+    catch (e) { if (e.status === 400) return send400(res, e); throw e; }
+  });
+
   r.get('/reports.xlsx', requireRole('admin', 'observer'), async (req, res) => {
     let d;
     try { d = await computeReport(req.user, req.query); } catch (e) { if (e.status === 400) return send400(res, e); throw e; }
     const store = d.range.storeId ? (await pool.query('select name from stores where id=$1 and client_id=$2', [d.range.storeId, req.user.client_id])).rows[0]?.name : null;
+    d.surveyResponses = (await feedback(req.user, req.query, { limit: 20000, offset: 0 })).items;
     const buf = await reportWorkbook(d, { company: (await pool.query('select company_name from branding where client_id=$1', [req.user.client_id])).rows[0]?.company_name, store });
     res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
       .set('Content-Disposition', `attachment; filename="report_${d.range.from}_to_${d.range.to}.xlsx"`).send(buf);

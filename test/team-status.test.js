@@ -105,7 +105,7 @@ test('the report downloads as an Excel workbook with a sheet per section', async
   assert.match(res.headers['content-disposition'], /filename="report_2026-11-01_to_2026-11-30\.xlsx"/);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(res.body);
-  assert.deepEqual(wb.worksheets.map((w) => w.name), ['Summary', 'Per day', 'Agents', 'Status time', 'Stores', 'Channels', 'Refunds', 'Chargebacks', 'Ratings']);
+  assert.deepEqual(wb.worksheets.map((w) => w.name), ['Summary', 'Per day', 'Agents', 'Status time', 'Stores', 'Channels', 'Refunds', 'Chargebacks', 'Ratings by agent', 'Survey responses']);
   assert.equal(wb.getWorksheet('Summary').getCell('A1').value, 'Report');
   assert.equal((await ana.get('/api/reports.xlsx?from=2026-11-01&to=2026-11-30')).status, 403);
   assert.equal((await admin.get('/api/reports.xlsx?from=bad&to=2026-11-30')).status, 400);

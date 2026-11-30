@@ -67,8 +67,14 @@ export async function reportWorkbook(d, { company, store } = {}) {
     for (const x of d.disputes.dueSoon) cb.addRow([x.dueDate, x.ticketId, x.subject, DSTATUS[x.status] || x.status, x.amount ? `${x.amount} ${x.currency || ''}`.trim() : '']);
   }
 
-  sheet(wb, 'Ratings', [['Answered', 'answeredAt', 20], ['Rating', 'rating', 8], ['Ticket', 'ticketId', 8], ['Subject', 'subject', 32], ['Customer', 'customer', 20], ['Agent', 'agent', 18], ['Comment', 'comment', 50]],
-    d.csat.recent.map((x) => ({ ...x, answeredAt: x.answeredAt ? new Date(x.answeredAt).toISOString().slice(0, 16).replace('T', ' ') : '' })));
+  sheet(wb, 'Ratings by agent', [['Agent', 'name', 24], ['Ratings', 'count', 10], ['Average', 'average', 10, '0.0'], ['Happy (4-5) %', 'happyPct', 14],
+    ['5 stars', 's5', 9], ['4 stars', 's4', 9], ['3 stars', 's3', 9], ['2 stars', 's2', 9], ['1 star', 's1', 9], ['Comments', 'comments', 11]],
+  (d.csat.byAgent || []).map((a) => ({ ...a, s5: a.stars[5], s4: a.stars[4], s3: a.stars[3], s2: a.stars[2], s1: a.stars[1] })));
+
+  sheet(wb, 'Survey responses', [['Answered', 'answeredAt', 18], ['Stars', 'rating', 7], ['Agent', 'agent', 18], ['Store / inbox', 'store', 18], ['Ticket', 'ticketId', 8],
+    ['Subject', 'subject', 32], ['Customer', 'customer', 20], ['Comment', 'comment', 60]],
+  (d.surveyResponses || d.csat.recent).map((x) => ({ ...x, answeredAt: x.answeredAt ? new Date(x.answeredAt).toISOString().slice(0, 16).replace('T', ' ') : '' })))
+    .getColumn('comment').alignment = { wrapText: true, vertical: 'top' };
 
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
