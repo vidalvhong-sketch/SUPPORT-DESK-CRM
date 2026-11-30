@@ -235,3 +235,13 @@ td.clip { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-spa
 .help-sec p { margin: 8px 0; line-height: 1.5; }
 .help-sec h4 { margin: 14px 0 4px; font-size: .95rem; }
 .help-sec .tbl td { vertical-align: top; }
+
+/* Agent status */
+.my-status { display: inline-flex; align-items: center; gap: 6px; margin-right: 10px; }
+.status-pick { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 8px; padding: 4px 8px; font: inherit; font-size: .85rem; }
+.status-pick option { color: #10202b; }
+.sdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #9aa5b1; vertical-align: middle; }
+.sdot.online { background: #16a34a; } .sdot.break { background: #d97706; } .sdot.meeting { background: #2563eb; }
+.sdot.unavailable { background: #dc2626; } .sdot.back_office { background: #7c3aed; } .sdot.offline { background: #9aa5b1; }
+.team tr.off td { opacity: .65; }
+.reports .filters .btn { white-space: nowrap; }

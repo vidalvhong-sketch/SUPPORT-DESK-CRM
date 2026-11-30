@@ -9,6 +9,8 @@ import { startLive } from './live.js';
 import { renderReports } from './views/reports.js';
 import { renderChargebacks } from './views/chargebacks.js';
 import { renderHelp } from './views/help.js';
+import { renderTeam } from './views/team.js';
+import { startStatus } from './status.js';
 
 const VIEWS = [['open', 'Open'], ['mine', 'Assigned to me'], ['unassigned', 'Unassigned'], ['pending', 'Pending'], ['closed', 'Closed'], ['all', 'All tickets']];
 const CHANNELS = [['', 'All channels'], ['email', 'Email'], ['call', 'Calls'], ['chat', 'Chat'], ['sms', 'SMS']];
@@ -22,7 +24,7 @@ export async function refreshCounts() {
 export function renderNav() {
   const nav = document.getElementById('nav');
   const hash = location.hash || '#queue';
-  const inQueue = !hash.startsWith('#settings') && !hash.startsWith('#integrations') && !hash.startsWith('#reports') && !hash.startsWith('#chargebacks') && !hash.startsWith('#help');
+  const inQueue = !hash.startsWith('#settings') && !hash.startsWith('#integrations') && !hash.startsWith('#reports') && !hash.startsWith('#chargebacks') && !hash.startsWith('#help') && !hash.startsWith('#team');
   const go = (v) => () => { S.view = v; S.page = 1; S.selId = null; location.hash = '#queue'; renderQueue(); renderNav(); };
   mount(nav,
     VIEWS.map(([k, l]) => h('button', { class: 'nv' + (inQueue && S.view === k ? ' on' : ''), type: 'button', onclick: go(k) }, h('span', {}, l), h('b', {}, S.counts[k] ?? ''))),
@@ -35,6 +37,7 @@ export function renderNav() {
     h('div', { class: 'nh' }, 'Workspace'),
     ['admin', 'observer', 'chargeback'].includes(S.me.role) ? h('a', { class: 'nv' + (hash.startsWith('#chargebacks') ? ' on' : ''), href: '#chargebacks' }, h('span', {}, 'Chargebacks')) : null,
     ['admin', 'observer'].includes(S.me.role) ? h('a', { class: 'nv' + (hash.startsWith('#reports') ? ' on' : ''), href: '#reports' }, h('span', {}, 'Reports')) : null,
+    ['admin', 'observer'].includes(S.me.role) ? h('a', { class: 'nv' + (hash.startsWith('#team') ? ' on' : ''), href: '#team' }, h('span', {}, 'Team')) : null,
     h('a', { class: 'nv' + (hash.startsWith('#settings') ? ' on' : ''), href: '#settings' }, h('span', {}, 'Settings')),
     S.me.role === 'admin' ? h('a', { class: 'nv' + (hash.startsWith('#integrations') ? ' on' : ''), href: '#integrations' }, h('span', {}, 'Integrations')) : null,
     h('a', { class: 'nv' + (hash.startsWith('#help') ? ' on' : ''), href: '#help' }, h('span', {}, 'Help Center')),
@@ -47,6 +50,7 @@ function route() {
   else if (hash.startsWith('#integrations')) renderIntegrations();
   else if (hash.startsWith('#reports')) renderReports();
   else if (hash.startsWith('#help')) renderHelp();
+  else if (hash.startsWith('#team')) renderTeam();
   else if (hash.startsWith('#chargebacks') || (!location.hash && S.me.role === 'chargeback')) renderChargebacks();
   else {
     const m = hash.match(/^#ticket-(\d+)$/);
@@ -78,6 +82,7 @@ async function boot() {
   document.getElementById('logout').addEventListener('click', async () => { await api('POST', '/auth/logout'); location.href = '/login.html'; });
   window.addEventListener('hashchange', route);
   await refreshCounts();
+  if (S.me.role !== 'observer') await startStatus(document.getElementById('my-status')); // check in before the first screen (Team shows you online)
   route();
   startLive({ onRefresh: async () => { await refreshCounts(); if (document.querySelector('.queue')) renderQueue({ keepTicket: true }); } });
 }

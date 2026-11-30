@@ -1,5 +1,6 @@
 import express from 'express';
 import { requireRole } from '../auth/middleware.js';
+import { reportWorkbook } from './workbook.js';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const tzCache = new Map();
@@ -17,19 +18,21 @@ export function reportsRoutes({ pool }) {
     return ok;
   }
 
-  r.get('/reports', requireRole('admin', 'observer'), async (req, res) => {
-    const { from, to } = req.query;
-    const tz = String(req.query.tz || 'UTC');
-    if (!DAY.test(from || '') || !DAY.test(to || '') || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) return res.status(400).json({ error: 'invalid', field: 'dates' });
+  const bad = (field) => Object.assign(new Error('invalid'), { status: 400, field });
+
+  async function computeReport(user, query) {
+    const { from, to } = query;
+    const tz = String(query.tz || 'UTC');
+    if (!DAY.test(from || '') || !DAY.test(to || '') || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) throw bad('dates');
     const span = (Date.parse(to) - Date.parse(from)) / 86400000;
-    if (span < 0 || span > 366) return res.status(400).json({ error: 'invalid', field: 'dates' });
-    if (tz.length > 64 || !(await validTz(tz))) return res.status(400).json({ error: 'invalid', field: 'tz' });
-    const storeId = req.query.storeId ? Number(req.query.storeId) : null;
-    if (req.query.storeId && !Number.isInteger(storeId)) return res.status(400).json({ error: 'invalid', field: 'storeId' });
+    if (span < 0 || span > 366) throw bad('dates');
+    if (tz.length > 64 || !(await validTz(tz))) throw bad('tz');
+    const storeId = query.storeId ? Number(query.storeId) : null;
+    if (query.storeId && !Number.isInteger(storeId)) throw bad('storeId');
 
     // $1 client, $2 store or null, $3 range start, $4 range end (exclusive), $5 tz
     const bounds = (await pool.query("select ($1::date)::timestamp at time zone $3 as s, ($2::date + 1)::timestamp at time zone $3 as e", [from, to, tz])).rows[0];
-    const P = [req.user.client_id, storeId, bounds.s, bounds.e, tz];
+    const P = [user.client_id, storeId, bounds.s, bounds.e, tz];
     const scope = 't.client_id=$1 and ($2::int is null or t.store_id=$2)';
     const q = async (sql, params = P.slice(0, 4)) => (await pool.query(sql, params)).rows;
 
@@ -115,8 +118,21 @@ export function reportsRoutes({ pool }) {
     const rReason = await q(`select coalesce(f.reason, 'other') reason, f.currency, sum(f.amount) sum, count(*)::int n from ${RF} and f.type='refund' group by 1, 2 order by 3 desc`);
     const rows4 = (rows) => rows.map((x) => ({ ...x, amount: Number(x.sum), count: x.n, sum: undefined, n: undefined }));
 
-    res.json({
+    // Minutes in each status per person (overlap of each logged period with the range; an open period runs until last seen).
+    const st = await q(`select u.id, coalesce(nullif(u.name, ''), u.email) as name, l.status,
+        sum(greatest(0, extract(epoch from (least(coalesce(l.ended_at, least(now(), coalesce(u.last_seen_at, l.started_at) + interval '30 seconds')), $3::timestamptz)
+          - greatest(l.started_at, $2::timestamptz))) / 60)) mins
+      from status_log l join users u on u.id=l.user_id
+      where u.client_id=$1 and l.started_at < $3 and coalesce(l.ended_at, now()) > $2 group by 1, 2, 3`, [P[0], P[2], P[3]]);
+    const statusBy = new Map();
+    for (const x of st) {
+      if (!statusBy.has(x.id)) statusBy.set(x.id, { id: x.id, name: x.name, minutes: { online: 0, break: 0, meeting: 0, unavailable: 0, back_office: 0 } });
+      statusBy.get(x.id).minutes[x.status] = Math.round(Number(x.mins));
+    }
+
+    return {
       range: { from, to, tz, storeId },
+      statusTime: [...statusBy.values()].sort((a, b) => a.name.localeCompare(b.name)),
       refunds: {
         total: cur(rTotal), count: rTotal.reduce((n, x) => n + x.n, 0), storeCredit: cur(rCredit), today: cur(rToday),
         daily: rDaily.map((x) => ({ day: x.day, currency: x.currency, amount: Number(x.sum), count: x.n })),
@@ -142,7 +158,22 @@ export function reportsRoutes({ pool }) {
         count: cs.n, average: cs.avg === null ? null : Math.round(Number(cs.avg) * 10) / 10, satisfiedPct: cs.n ? Math.round((cs.happy / cs.n) * 100) : null,
         recent: recent.map((x) => ({ rating: x.rating, comment: x.comment, answeredAt: x.answered_at, ticketId: x.ticket_id, subject: x.subject, customer: x.customer, agent: x.agent })),
       },
-    });
+    };
+  }
+
+  const send400 = (res, e) => res.status(400).json({ error: 'invalid', field: e.field });
+
+  r.get('/reports', requireRole('admin', 'observer'), async (req, res) => {
+    try { res.json(await computeReport(req.user, req.query)); } catch (e) { if (e.status === 400) return send400(res, e); throw e; }
+  });
+
+  r.get('/reports.xlsx', requireRole('admin', 'observer'), async (req, res) => {
+    let d;
+    try { d = await computeReport(req.user, req.query); } catch (e) { if (e.status === 400) return send400(res, e); throw e; }
+    const store = d.range.storeId ? (await pool.query('select name from stores where id=$1 and client_id=$2', [d.range.storeId, req.user.client_id])).rows[0]?.name : null;
+    const buf = await reportWorkbook(d, { company: (await pool.query('select company_name from branding where client_id=$1', [req.user.client_id])).rows[0]?.company_name, store });
+    res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .set('Content-Disposition', `attachment; filename="report_${d.range.from}_to_${d.range.to}.xlsx"`).send(buf);
   });
   return r;
 }

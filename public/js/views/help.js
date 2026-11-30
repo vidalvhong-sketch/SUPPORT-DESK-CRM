@@ -66,7 +66,8 @@ function sections() {
         [b('"Already replied" warning:'), ' if a teammate answered while you were writing, your reply is held back. Click ', b('Show their reply'), ' (your text is kept), then send only if you are adding something new.'],
         [b('🔔 New activity:'), ' if the customer or a teammate adds something while you are writing, a bar appears at the top of the ticket. Click it to see the update; your draft stays.'],
         [b('Status:'), ' replying moves a ticket to ', b('Pending'), '; a customer reply moves it back to ', b('Open'), '; tick "and close" only when nothing is left to do.'],
-        [b('Priority and tags:'), ' mark urgent cases (chargebacks, angry repeat contacts) as ', b('Urgent'), ', and use the agreed tags so reports stay clean.']),
+        [b('Priority and tags:'), ' mark urgent cases (chargebacks, angry repeat contacts) as ', b('Urgent'), ', and use the agreed tags so reports stay clean.'],
+        [b('Your status:'), ' top right, next to your name. Set ', b('Break'), ', ', b('Meeting'), ', ', b('Unavailable'), ' or ', b('Back office'), ' when you step away from tickets, and back to ', b('Online'), ' when you return. Admins see everyone\u2019s status and time in each status; closing the desk shows you as Offline.']),
     ] },
     { id: 'chargebacks', title: 'Chargebacks', roles: ['admin', 'chargeback', 'observer'], body: [
       p('The ', b('Chargebacks'), ' page lists every case, deadlines first: orange = evidence due within 3 days, red = overdue. Use the tabs to filter by status and the menu to pick one ', store, '.'),
@@ -128,6 +129,7 @@ function sections() {
         ['Macros', 'Macros', `saved replies agents insert with "Insert macro…". Give a name and the text, optionally limit it to one ${store}, then Add macro.`],
         ['Theme, text size, notifications', 'My display', 'per person: Light, Dark or Coffee; Small, Normal or Large text; desktop notifications on or off. Everyone can change their own.'],
       ]),
+      p(b('Reports'), ' (left menu): volume, response times, per-agent results, time in each status, refunds, chargebacks and satisfaction for any dates. ', b('Download (Excel)'), ' saves it all as a workbook, one sheet per section. ', b('Team'), ' shows who is Online, on Break, in a Meeting, Unavailable, in Back office or Offline right now.'),
       p(b('Also remember:'), ' every new person must be added in Google Cloud → Google Auth Platform → Audience → ', b('Test users'), ' as well as in People, or Google blocks their sign-in.'),
       h('h4', {}, 'Hosting settings (done by whoever hosts the desk)'),
       p('These live in the hosting account (Railway → the desk’s service → Variables), not in Settings. Ask your provider to change them:'),

@@ -1,4 +1,5 @@
 import express from 'express';
+import { endStatus } from '../team/routes.js';
 import { audit } from '../audit.js';
 import { encrypt, decrypt } from '../lib/crypto.js';
 import { newSecret, enrolment, checkCode } from './totp.js';
@@ -57,7 +58,10 @@ export function authRoutes({ pool, google, env, now = () => new Date() }) {
 
   r.get('/config', (req, res) => res.json({ googleClientId: env?.GOOGLE_CLIENT_ID || '', sendMode: env?.SEND_MODE === 'live' ? 'live' : 'draft', readOnly: String(env?.SERVICE_READ_ONLY) === 'true' }));
 
-  r.post('/logout', (req, res) => { req.session.destroy(() => res.status(204).end()); });
+  r.post('/logout', async (req, res) => {
+    if (req.user) await endStatus(pool, req.user.id).catch(() => {});
+    req.session.destroy(() => res.status(204).end());
+  });
 
   r.get('/me', (req, res) => {
     if (!req.user) return res.status(401).json({ error: 'auth' });
