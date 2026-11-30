@@ -150,13 +150,69 @@ function channelTable(d) {
   const L = { email: 'Email', call: 'Call', chat: 'Chat', sms: 'SMS' };
   return table('By channel', ['Channel', 'Created'], d.byChannel.map((c) => [L[c.channel] || c.channel, String(c.created)]), 'Nothing yet.');
 }
+// Customer satisfaction: stars overall and per agent, then every customer comment with filters.
+const starText = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
 function csatList(d) {
-  return h('section', { class: 'card' }, h('h3', {}, 'Latest customer ratings'),
-    d.csat.recent.length ? h('ul', { class: 'ratings' }, d.csat.recent.map((r) => h('li', {},
-      h('b', {}, `${r.rating} / 5`), ' ', h('a', { href: `#ticket-${r.ticketId}` }, r.subject || `Ticket ${r.ticketId}`),
-      h('span', { class: 'muted' }, ` · ${r.customer || 'Customer'}${r.agent ? ` · handled by ${r.agent}` : ''}`),
-      r.comment ? h('p', { class: 'quote' }, r.comment) : null)))
-      : h('p', { class: 'muted' }, S.branding.csatEnabled ? 'No ratings in this range yet.' : 'Satisfaction surveys are off. An admin can turn them on in Settings.'));
+  const c = d.csat;
+  const sec = h('section', { class: 'card csat-report' }, h('h3', {}, 'Customer satisfaction (survey)'));
+  if (!c.count) {
+    sec.append(h('p', { class: 'muted' }, S.branding.csatEnabled ? 'No ratings in this range yet.' : 'Satisfaction surveys are off. An admin can turn them on in Settings → Company branding.'));
+    return sec;
+  }
+  const comments = (c.byAgent || []).reduce((n, a) => n + a.comments, 0);
+  const max = Math.max(1, ...Object.values(c.stars));
+  const filter = { agentId: '', stars: new Set(), withComment: false };
+  const listBox = h('div', {});
+  const agentSel = h('select', { class: 'input', 'aria-label': 'Agent', onchange: () => { filter.agentId = agentSel.value; loadFeedback(true); } },
+    h('option', { value: '' }, 'All agents'), (c.byAgent || []).filter((a) => a.id).map((a) => h('option', { value: a.id }, a.name)));
+  const starBtns = [5, 4, 3, 2, 1].map((n) => h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', onclick: (e) => {
+    if (filter.stars.has(n)) filter.stars.delete(n); else filter.stars.add(n);
+    e.currentTarget.setAttribute('aria-pressed', String(filter.stars.has(n))); loadFeedback(true);
+  } }, `${n}★`));
+  const onlySaid = h('input', { type: 'checkbox', onchange: () => { filter.withComment = onlySaid.checked; loadFeedback(true); } });
+
+  let page = 1; let shown = [];
+  async function loadFeedback(reset) {
+    if (reset) { page = 1; shown = []; }
+    const params = new URLSearchParams({ from: d.range.from, to: d.range.to, tz: d.range.tz, page: String(page), pageSize: '50',
+      ...(d.range.storeId ? { storeId: d.range.storeId } : {}), ...(filter.agentId ? { agentId: filter.agentId } : {}),
+      ...(filter.stars.size ? { stars: [...filter.stars].join(',') } : {}), ...(filter.withComment ? { withComment: 'true' } : {}) });
+    let r;
+    try { r = await api('GET', `/api/reports/feedback?${params}`); } catch { mount(listBox, h('p', { class: 'error' }, 'Could not load the feedback.')); return; }
+    shown = shown.concat(r.items);
+    mount(listBox,
+      h('p', { class: 'muted' }, `${r.total} rating${r.total === 1 ? '' : 's'} match.`),
+      shown.length ? h('ul', { class: 'feedback' }, shown.map((x) => h('li', { class: `fb s${x.rating}` },
+        h('div', { class: 'row' }, h('span', { class: 'stars', 'aria-label': `${x.rating} out of 5 stars` }, starText(x.rating)),
+          h('a', { href: `#ticket-${x.ticketId}` }, x.subject || `Ticket ${x.ticketId}`)),
+        x.comment ? h('p', { class: 'quote' }, `“${x.comment}”`) : h('p', { class: 'muted' }, 'No comment.'),
+        h('div', { class: 'muted' }, [x.customer || 'Customer', x.agent ? `handled by ${x.agent}` : 'no agent', x.store, new Date(x.answeredAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })].filter(Boolean).join(' · '))))) : null,
+      shown.length < r.total ? h('button', { class: 'btn', type: 'button', onclick: () => { page += 1; loadFeedback(false); } }, `Show more (${r.total - shown.length} left)`) : null);
+  }
+
+  sec.append(
+    h('div', { class: 'tiles' },
+      tile('Average rating', `${c.average} ★`, 'out of 5'),
+      tile('Ratings', String(c.count)),
+      tile('Happy customers', `${c.satisfiedPct}%`, 'gave 4 or 5 stars'),
+      tile('Written comments', String(comments))),
+    h('div', {},
+      h('div', {}, h('h4', {}, 'Stars given'),
+        h('div', { class: 'starbars viz-root' }, [5, 4, 3, 2, 1].map((n) => h('div', { class: 'starbar' },
+          h('span', { class: 'sl' }, `${n}★`),
+          h('span', { class: 'track' }, ((el) => { el.style.width = `${(c.stars[n] / max) * 100}%`; return el; })(h('span', { class: 'fill' }))),
+          h('span', { class: 'sv' }, `${c.stars[n]} (${Math.round((c.stars[n] / c.count) * 100)}%)`))))),
+      h('div', {}, h('h4', {}, 'By agent'),
+        h('div', { class: 'scroll' }, h('table', { class: 'tbl' },
+          h('thead', {}, h('tr', {}, ['Agent', 'Avg', 'Ratings', 'Happy', '5★', '4★', '3★', '2★', '1★', ''].map((x) => h('th', {}, x)))),
+          h('tbody', {}, c.byAgent.map((a) => h('tr', {}, h('td', {}, a.name), h('td', {}, h('b', {}, `${a.average}`)), h('td', {}, String(a.count)), h('td', {}, `${a.happyPct}%`),
+            [5, 4, 3, 2, 1].map((n) => h('td', { class: n <= 2 && a.stars[n] ? 'low' : '' }, String(a.stars[n]))),
+            h('td', {}, a.id ? h('button', { class: 'btn small', type: 'button', onclick: () => { agentSel.value = String(a.id); filter.agentId = String(a.id); loadFeedback(true); listBox.scrollIntoView({ behavior: 'smooth' }); } }, 'Feedback') : null)))))))),
+    h('h4', {}, 'Customer feedback'),
+    h('div', { class: 'row filters' }, agentSel, h('span', { class: 'muted' }, 'Stars:'), ...starBtns, h('label', { class: 'row' }, onlySaid, 'Only with a comment')),
+    listBox);
+  loadFeedback(true);
+  return sec;
 }
 
 // Chargeback results for the range, open cases now, and deadlines in the next 3 days.

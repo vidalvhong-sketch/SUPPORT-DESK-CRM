@@ -245,3 +245,20 @@ td.clip { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-spa
 .sdot.unavailable { background: #dc2626; } .sdot.back_office { background: #7c3aed; } .sdot.offline { background: #9aa5b1; }
 .team tr.off td { opacity: .65; }
 .reports .filters .btn { white-space: nowrap; }
+
+/* Satisfaction report */
+.starbars { display: grid; gap: 6px; max-width: 560px; }
+.starbar { display: grid; grid-template-columns: 34px 1fr 90px; align-items: center; gap: 8px; font-size: .9rem; }
+.starbar .track { height: 12px; background: var(--line); border-radius: 6px; overflow: hidden; }
+.starbar .fill { display: block; height: 100%; background: var(--series-1); border-radius: 6px; }
+.starbar .sv { color: var(--mut); }
+.feedback { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 10px; }
+.feedback li { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.feedback .stars { color: #b45309; letter-spacing: 1px; }
+.feedback li.s1, .feedback li.s2 { border-left: 4px solid #dc2626; }
+.feedback li.s5, .feedback li.s4 { border-left: 4px solid #16a34a; }
+.csat-report .filters { gap: 6px; flex-wrap: wrap; align-items: center; }
+.csat-report .filters .input { width: auto; }
+.chip[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+td.low { color: #b91c1c; font-weight: 600; }
+.btn.small { min-height: 28px; padding: 0 8px; font-size: .8rem; }
