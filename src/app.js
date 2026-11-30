@@ -18,6 +18,7 @@ import { csatRoutes } from './csat/routes.js';
 import { reportsRoutes } from './reports/routes.js';
 import { disputeRoutes } from './disputes/routes.js';
 import { refundRoutes } from './refunds/routes.js';
+import { teamRoutes } from './team/routes.js';
 import multer from 'multer';
 import { sendReply, SendError } from './mail/send.js';
 import { ticketRoutes } from './tickets/routes.js';
@@ -81,6 +82,7 @@ export function createApp(deps) {
   api.use(requireUser);
   api.use(settingsRoutes({ pool })); // own role checks; observers may save their prefs
   api.use(reportsRoutes({ pool }));
+  api.use(teamRoutes({ pool })); // status + heartbeat for everyone signed in; team view for admins and view-only
   api.use(disputeRoutes({ pool })); // own role checks: admins and the chargeback team edit
   const events = createEventHub({ pool });
   api.get('/events', (req, res) => events.handle(req, res));

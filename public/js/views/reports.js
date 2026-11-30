@@ -36,7 +36,7 @@ export async function renderReports() {
     const p = new URLSearchParams({ from: state.from, to: state.to, tz: tz(), ...(state.storeId ? { storeId: state.storeId } : {}) });
     d = await api('GET', `/api/reports?${p}`);
   } catch { mount(body, h('div', { class: 'empty' }, 'Could not load the report. Check the dates.')); return; }
-  mount(body, tiles(d), volume(d), refundSection(d), chargebackSection(d), agentTable(d), h('div', { class: 'grid2' }, storeTable(d), channelTable(d)), csatList(d));
+  mount(body, tiles(d), volume(d), refundSection(d), chargebackSection(d), agentTable(d), statusTable(d), h('div', { class: 'grid2' }, storeTable(d), channelTable(d)), csatList(d));
 }
 
 // One row of filters above everything: date range + store.
@@ -51,7 +51,9 @@ function filters() {
       PRESETS.map(([v, l]) => h('option', { value: v, selected: v === state.preset }, l))),
     from, to,
     h('select', { class: 'input', 'aria-label': `${T().one} filter`, onchange: (e) => { state.storeId = e.target.value; renderReports(); } },
-      h('option', { value: '' }, T().all), S.stores.map((s) => h('option', { value: s.id, selected: String(s.id) === state.storeId }, s.name))));
+      h('option', { value: '' }, T().all), S.stores.map((s) => h('option', { value: s.id, selected: String(s.id) === state.storeId }, s.name))),
+    h('span', { class: 'spacer' }),
+    h('a', { class: 'btn', href: '/api/reports.xlsx?' + new URLSearchParams({ from: state.from, to: state.to, tz: tz(), ...(state.storeId ? { storeId: state.storeId } : {}) }), download: `report_${state.from}_to_${state.to}.xlsx` }, 'Download (Excel)'));
 }
 
 function tile(label, value, sub) {
@@ -244,3 +246,12 @@ function niceStep(raw) {
   return [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw);
 }
 const fmtAxis = (v) => (v >= 1000 ? `${(v / 1000).toFixed(v % 1000 ? 1 : 0)}k` : String(Math.round(v)));
+
+// Time each person spent in each status during the range (only while their desk was open).
+function statusTable(d) {
+  const cols = [['online', 'Online'], ['break', 'Break'], ['meeting', 'Meeting'], ['unavailable', 'Unavailable'], ['back_office', 'Back office']];
+  const hm = (m) => (m ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : '-');
+  return table('Time in each status', ['Person', ...cols.map(([, l]) => l), 'Total'],
+    (d.statusTime || []).map((x) => [x.name, ...cols.map(([k]) => hm(x.minutes[k])), hm(Object.values(x.minutes).reduce((a, b) => a + b, 0))]),
+    'No status time in this range yet.');
+}
