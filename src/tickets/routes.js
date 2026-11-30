@@ -1,8 +1,9 @@
 import express from 'express';
 import { listTickets, countViews, getTicket, normalizeTags, STATUSES, PRIORITIES } from './repo.js';
 import { exportHandler } from './export.js';
+import { sendReply } from '../mail/send.js';
 
-export function ticketRoutes({ pool }) {
+export function ticketRoutes({ pool, mail, env = {} }) {
   const r = express.Router();
 
   r.get('/agents', async (req, res) => {
@@ -65,6 +66,7 @@ export function ticketRoutes({ pool }) {
 
   r.post('/tickets', async (req, res) => {
     const b = req.body || {};
+    if (b.channel === 'email') return newEmailTicket(req, res);
     if (!['call', 'chat', 'sms'].includes(b.channel)) return res.status(400).json({ error: 'invalid', field: 'channel' });
     const text = String(b.text || '').trim();
     if (!text) return res.status(400).json({ error: 'invalid', field: 'text' });
@@ -81,5 +83,32 @@ export function ticketRoutes({ pool }) {
       [req.user.client_id, t.rows[0].id, b.direction === 'out' ? 'out' : 'in', contact, text, req.user.id]);
     res.status(201).json({ id: t.rows[0].id });
   });
+
+  // New outgoing email: creates the ticket and sends (or, in test mode, drafts) the first message from the store's inbox.
+  async function newEmailTicket(req, res) {
+    const b = req.body;
+    const email = String(b.contact || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'invalid', field: 'contact' });
+    const subject = String(b.subject || '').trim().slice(0, 500);
+    if (!subject) return res.status(400).json({ error: 'invalid', field: 'subject' });
+    const text = String(b.text || '').trim();
+    if (!text) return res.status(400).json({ error: 'invalid', field: 'text' });
+    const store = await pool.query('select s.id, i.id inbox_id from stores s left join inboxes i on i.store_id=s.id where s.id=$1 and s.client_id=$2', [b.storeId, req.user.client_id]);
+    if (!store.rowCount) return res.status(400).json({ error: 'invalid', field: 'storeId' });
+    if (!store.rows[0].inbox_id) return res.status(409).json({ error: 'no_inbox' });
+    const cust = await pool.query(`insert into customers (client_id, email, name) values ($1,$2,$3)
+      on conflict (client_id, lower(email)) do update set name=case when customers.name='' then excluded.name else customers.name end returning id`,
+      [req.user.client_id, email, String(b.customerName || '').trim()]);
+    const t = await pool.query("insert into tickets (client_id, store_id, customer_id, channel, subject, assignee_id) values ($1,$2,$3,'email',$4,$5) returning id",
+      [req.user.client_id, b.storeId, cust.rows[0].id, subject, req.user.id]);
+    try {
+      await sendReply({ pool, mail, env }, { ticketId: t.rows[0].id, userId: req.user.id, body: text, clientId: req.user.client_id, newThread: true });
+    } catch (e) {
+      await pool.query('delete from tickets where id=$1', [t.rows[0].id]);
+      console.error('new email ticket: send failed', e.message);
+      return res.status(502).json({ error: 'send_failed' });
+    }
+    res.status(201).json({ id: t.rows[0].id });
+  }
   return r;
 }

@@ -117,7 +117,7 @@ export function createApp(deps) {
       res.status(502).json({ error: 'send_failed' });
     }
   });
-  api.use(ticketRoutes({ pool }));
+  api.use(ticketRoutes({ pool, mail, env }));
   api.use(presenceRoutes({ pool }));
   api.use(attachmentRoutes({ pool }));
   api.use(refundRoutes({ pool }));
@@ -130,7 +130,8 @@ export function createApp(deps) {
   app.use('/api', api);
   app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 
-  app.use(express.static(publicDir));
+  // no-cache = the browser re-checks each file (cheap, via ETag), so a new deploy shows up without a hard refresh
+  app.use(express.static(publicDir, { setHeaders: (res) => res.set('Cache-Control', 'no-cache') }));
   app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
     if (err.code === '23503' && req.method === 'DELETE') return res.status(409).json({ error: 'in_use' });

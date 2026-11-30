@@ -6,7 +6,7 @@ export class SendError extends Error { constructor(code) { super(code); this.cod
 
 const reSubject = (s) => (/^\s*re\s*:/i.test(s || '') ? s : `Re: ${s || ''}`.trim());
 
-export async function sendReply({ pool, mail, env }, { ticketId, userId, body, close = false, clientId = 1, attachments = [] }) {
+export async function sendReply({ pool, mail, env }, { ticketId, userId, body, close = false, clientId = 1, attachments = [], newThread = false }) {
   const text = String(body || '').trim();
   if (!text) throw new SendError('empty');
   const { rows } = await pool.query(`select t.*, c.email customer_email, c.name customer_name, s.signature, i.id inbox_id
@@ -23,7 +23,7 @@ export async function sendReply({ pool, mail, env }, { ticketId, userId, body, c
   const domain = (inbox.address.split('@')[1] || 'local').toLowerCase();
   const messageId = `<sd-${crypto.randomUUID()}@${domain}>`;
   const raw = await new MailComposer({
-    from: inbox.address, to: t.customer_email, subject: reSubject(t.subject), text: fullText,
+    from: inbox.address, to: t.customer_email, subject: newThread ? t.subject : reSubject(t.subject), text: fullText,
     messageId, inReplyTo: lastIn?.rfc_message_id, references: refs,
     attachments: attachments.map((a) => ({ filename: a.filename, contentType: a.contentType, content: a.content })),
   }).compile().build();
