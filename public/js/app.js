@@ -8,6 +8,7 @@ import { renderIntegrations } from './views/integrations.js';
 import { startLive } from './live.js';
 import { renderReports } from './views/reports.js';
 import { renderChargebacks } from './views/chargebacks.js';
+import { renderHelp } from './views/help.js';
 
 const VIEWS = [['open', 'Open'], ['mine', 'Assigned to me'], ['unassigned', 'Unassigned'], ['pending', 'Pending'], ['closed', 'Closed'], ['all', 'All tickets']];
 const CHANNELS = [['', 'All channels'], ['email', 'Email'], ['call', 'Calls'], ['chat', 'Chat'], ['sms', 'SMS']];
@@ -21,7 +22,7 @@ export async function refreshCounts() {
 export function renderNav() {
   const nav = document.getElementById('nav');
   const hash = location.hash || '#queue';
-  const inQueue = !hash.startsWith('#settings') && !hash.startsWith('#integrations') && !hash.startsWith('#reports') && !hash.startsWith('#chargebacks');
+  const inQueue = !hash.startsWith('#settings') && !hash.startsWith('#integrations') && !hash.startsWith('#reports') && !hash.startsWith('#chargebacks') && !hash.startsWith('#help');
   const go = (v) => () => { S.view = v; S.page = 1; S.selId = null; location.hash = '#queue'; renderQueue(); renderNav(); };
   mount(nav,
     VIEWS.map(([k, l]) => h('button', { class: 'nv' + (inQueue && S.view === k ? ' on' : ''), type: 'button', onclick: go(k) }, h('span', {}, l), h('b', {}, S.counts[k] ?? ''))),
@@ -36,6 +37,7 @@ export function renderNav() {
     ['admin', 'observer'].includes(S.me.role) ? h('a', { class: 'nv' + (hash.startsWith('#reports') ? ' on' : ''), href: '#reports' }, h('span', {}, 'Reports')) : null,
     h('a', { class: 'nv' + (hash.startsWith('#settings') ? ' on' : ''), href: '#settings' }, h('span', {}, 'Settings')),
     S.me.role === 'admin' ? h('a', { class: 'nv' + (hash.startsWith('#integrations') ? ' on' : ''), href: '#integrations' }, h('span', {}, 'Integrations')) : null,
+    h('a', { class: 'nv' + (hash.startsWith('#help') ? ' on' : ''), href: '#help' }, h('span', {}, 'Help Center')),
   );
 }
 
@@ -44,6 +46,7 @@ function route() {
   if (hash.startsWith('#settings')) renderSettings();
   else if (hash.startsWith('#integrations')) renderIntegrations();
   else if (hash.startsWith('#reports')) renderReports();
+  else if (hash.startsWith('#help')) renderHelp();
   else if (hash.startsWith('#chargebacks') || (!location.hash && S.me.role === 'chargeback')) renderChargebacks();
   else {
     const m = hash.match(/^#ticket-(\d+)$/);
