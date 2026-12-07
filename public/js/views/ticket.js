@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { h, mount, when, tagColor, linkify } from '../dom.js';
+import { h, mount, when, tagColor, linkify, splitQuoted } from '../dom.js';
 import { S, toast, errText, canWrite, isEcom } from '../state.js';
 import { disputePanel } from '../disputes.js';
 import { refundPanel } from '../refunds.js';
@@ -32,7 +32,7 @@ export async function renderTicket(area, id, onChange) {
   const timeline = h('div', { class: 'timeline' }, items.length ? items.map((m) => h('article', { class: 'msg ' + m.kind + (m.fwd ? ' fwd' : '') },
     h('header', {}, h('b', {}, m.who), m.kind === 'note' ? h('span', {}, 'internal note') : null,
       m.fwd ? h('span', { class: 'pill fwd' }, `↪ Forwarded to ${m.fwd}`) : m.channel ? h('span', { class: 'pill ch-' + m.channel }, CH[m.channel]) : null, m.mode === 'draft' ? h('span', { class: 'badge draft' }, 'saved as draft') : null, h('span', {}, when(m.at))),
-    h('div', { class: 'tx' }, linkify(m.body)), attachmentList(m.attachments))) : h('div', { class: 'empty' }, 'No messages yet.'));
+    messageBody(m.body), attachmentList(m.attachments))) : h('div', { class: 'empty' }, 'No messages yet.'));
 
   const conv = h('div', { class: 'conv' },
     h('div', { class: 'conv-head' }, presenceBanner, activity, h('h2', {}, h('span', { class: 'tnum' }, '#' + t.number), ' ', t.subject), h('div', { class: 'row pills' }, h('span', { class: 'pill st-' + t.status }, t.status), h('span', { class: 'pill ch-' + t.channel }, t.channel), t.storeName ? h('span', { class: 'pill store' }, t.storeName) : null), h('div', { class: 'muted' }, [ [t.customer.name, t.customer.email && !t.customer.email.endsWith('@phone.local') ? `<${t.customer.email}>` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' · '))),
@@ -338,3 +338,13 @@ function agoText(at) {
 // Live updates: a teammate's or customer's new message/note on the open ticket.
 let onActivity = null;
 window.addEventListener('desk:ticket-activity', () => onActivity?.());
+
+// New text in the box; the email history the customer's app pasted underneath stays folded behind ···.
+function messageBody(body) {
+  const { main, quoted } = splitQuoted(body);
+  if (!quoted) return h('div', { class: 'tx' }, linkify(main));
+  const old = h('div', { class: 'tx quoted', hidden: true }, linkify(quoted));
+  const btn = h('button', { class: 'q-toggle', type: 'button', 'aria-label': 'Show earlier messages', 'aria-expanded': 'false', title: 'Show earlier messages',
+    onclick: () => { old.hidden = !old.hidden; btn.setAttribute('aria-expanded', String(!old.hidden)); } }, '···');
+  return [h('div', { class: 'tx' }, linkify(main)), btn, old];
+}

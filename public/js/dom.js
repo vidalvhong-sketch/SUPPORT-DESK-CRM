@@ -51,3 +51,25 @@ export function linkify(text) {
   if (last < s.length) out.push(s.slice(last));
   return out;
 }
+
+// Splits an email into the new text and the quoted history underneath it ("On … wrote:", "> " lines,
+// Outlook "From:/Sent:" blocks, forwarded/original-message markers). Never hides the whole message.
+const QUOTE_STARTS = [
+  /^On\b[^\n]{0,300}?(?:\n[^\n]{0,300}?){0,2}wrote:[ \t]*$/m, // Gmail/Apple, may wrap over a few lines
+  /^>/m, // plain quoted lines
+  /^-{2,}[ \t]*(?:Original Message|Forwarded message)[ \t]*-{2,}/mi,
+  /^_{10,}[ \t]*$/m, // Outlook separator line
+  /^From:[^\n]*\n(?:Sent|Date):/m, // Outlook header block
+];
+export function splitQuoted(text) {
+  const s = String(text ?? '').replace(/\r\n/g, '\n');
+  let cut = -1;
+  for (const re of QUOTE_STARTS) {
+    const m = re.exec(s);
+    if (m && (cut === -1 || m.index < cut)) cut = m.index;
+  }
+  if (cut === -1) return { main: s, quoted: '' };
+  const main = s.slice(0, cut).trim();
+  if (!main) return { main: s, quoted: '' };
+  return { main, quoted: s.slice(cut).trim() };
+}
