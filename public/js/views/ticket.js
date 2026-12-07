@@ -198,7 +198,16 @@ function composer(t, isEmail, onChange, id, lastSeen, onType) {
     send.textContent = sendLabel();
   };
   document.addEventListener('click', (e) => { if (!box.contains(e.target)) closeMenu(); });
-  mount(box, clash, qaBox, tabs, ta, fileList, picker, h('div', { class: 'row' }, macroSel, ai, attach, h('span', { class: 'spacer' }), h('div', { class: 'send-row' }, send, sendClose)));
+  mount(box, clash, qaBox, tabs, ta, fileList, picker, h('div', { class: 'row' }, macroSel, ai, attach, h('a', { class: 'btn rd-link', href: `/reply-desk.html?ticket=${id}`, target: '_blank', rel: 'noopener', title: 'Open the Reply Desk in a new tab with this conversation' }, '✨ Reply Desk ↗'),
+    h('span', { class: 'spacer' }), h('div', { class: 'send-row' }, send, sendClose)));
+  // A reply written in the Reply Desk tab lands here when the agent clicks "Put in ticket".
+  const takeFromDesk = (d) => {
+    if (!d || d.ticketId !== id || !document.body.contains(box)) return;
+    if (MODES.some((m) => m[0] === 'email')) { mode = 'email'; drawTabs(); }
+    ta.value = d.text; drafts.set(id, ta.value); ta.focus(); toast('Reply from the Reply Desk added. Check it, then send.');
+  };
+  try { const ch = new BroadcastChannel('reply-desk'); ch.onmessage = (e) => { if (!document.body.contains(box)) { ch.close(); return; } takeFromDesk(e.data); }; } catch { /* old browser */ }
+  window.addEventListener('storage', (e) => { if (e.key === 'reply-desk-insert' && e.newValue) { try { takeFromDesk(JSON.parse(e.newValue)); } catch { /* ignore */ } } });
   drawTabs();
   return box;
 }
