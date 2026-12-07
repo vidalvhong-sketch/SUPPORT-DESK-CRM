@@ -94,3 +94,22 @@ test('linkify makes https links clickable and keeps everything else as text', as
   assert.equal(el.textContent, 'Confirm: https://mail-settings.google.com/mail/vf-abc?x=1&y=2. Or javascript:alert(1) <b>hi</b> http://plain.example');
   assert.equal(el.querySelector('b'), null);
 });
+
+test('splitQuoted keeps only the new part of a reply and hides the quoted history', async () => {
+  const { splitQuoted } = await import('../public/js/dom.js');
+  const gmail = 'test yes nmn\n\nOn Mon, Dec 7, 2026 at 11:58 AM Vhong Vidal <vidalvhong@gmail.com>\nwrote:\n\n> test 3\n>\n> On Mon, Dec 7, 2026 at 11:50 AM Vhong Vidal <vidalvhong@gmail.com> wrote:\n>> another test 2';
+  const g = splitQuoted(gmail);
+  assert.equal(g.main, 'test yes nmn');
+  assert.match(g.quoted, /^On Mon, Dec 7/);
+  assert.match(g.quoted, /another test 2/);
+  const outlook = 'Thanks, that works.\r\n\r\n________________________________\r\nFrom: Purenyx Support <support@purenyx.co>\r\nSent: Monday, December 7, 2026 9:00 AM\r\nTo: Maria\r\nSubject: Re: order\r\n\r\nHi Maria';
+  assert.equal(splitQuoted(outlook).main, 'Thanks, that works.');
+  const plainQuote = 'Yes please\n\n> Do you want a refund?\n> Thanks';
+  assert.deepEqual(splitQuoted(plainQuote), { main: 'Yes please', quoted: '> Do you want a refund?\n> Thanks' });
+  const fwd = 'See below\n\n---------- Forwarded message ---------\nFrom: someone';
+  assert.equal(splitQuoted(fwd).main, 'See below');
+  const none = 'Hi, my order #4821 has not arrived.\nCan you check?';
+  assert.deepEqual(splitQuoted(none), { main: none, quoted: '' });
+  const onlyQuote = '> just a quote';
+  assert.deepEqual(splitQuoted(onlyQuote), { main: onlyQuote, quoted: '' }, 'never hide everything');
+});

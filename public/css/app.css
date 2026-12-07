@@ -349,3 +349,9 @@ td.low { color: #b91c1c; font-weight: 600; }
 .tk .tr { display: flex; gap: 6px; align-items: center; }
 .send-row { display: inline-flex; gap: 8px; }
 .btn.send-close { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); color: var(--accent); font-weight: 600; }
+/* quoted email history folded behind ··· */
+.q-toggle { margin-top: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--mut); border-radius: 6px; padding: 0 8px; min-height: 22px; line-height: 1; cursor: pointer; font-weight: 700; letter-spacing: 1px; }
+.q-toggle:hover { color: var(--ink); }
+.tx.quoted { margin-top: 8px; padding-left: 10px; border-left: 3px solid var(--line); color: var(--mut); font-size: .9rem; }
+.msg.out .q-toggle { background: rgba(255,255,255,.12); color: var(--out-mut); border-color: transparent; }
+.msg.out .tx.quoted { border-left-color: rgba(255,255,255,.25); color: var(--out-mut); }
