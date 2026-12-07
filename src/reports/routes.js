@@ -46,19 +46,19 @@ export function reportsRoutes({ pool }) {
       firsts as (select c.id, c.store_id, c.channel,
         (select min(m.created_at) from messages m where m.ticket_id=c.id and m.direction='in') first_in from created c),
       resp as (select f.*, o.created_at first_out, o.sent_by responder from firsts f
-        left join lateral (select m.created_at, m.sent_by from messages m where m.ticket_id=f.id and m.direction='out' and f.first_in is not null and m.created_at >= f.first_in
+        left join lateral (select m.created_at, m.sent_by from messages m where m.ticket_id=f.id and m.direction='out' and m.kind='message' and f.first_in is not null and m.created_at >= f.first_in
           order by m.created_at, m.id limit 1) o on true)`;
 
     const [sum] = await q(`${FRT} select
         (select count(*) from created)::int created,
         (select count(*) from tickets t where ${scope} and t.closed_at >= $3 and t.closed_at < $4)::int closed,
-        (select count(*) from messages m join tickets t on t.id=m.ticket_id where ${scope} and m.direction='out' and m.created_at >= $3 and m.created_at < $4)::int replies,
+        (select count(*) from messages m join tickets t on t.id=m.ticket_id where ${scope} and m.direction='out' and m.kind='message' and m.created_at >= $3 and m.created_at < $4)::int replies,
         (select count(*) from tickets t where ${scope} and t.status <> 'closed')::int open_now,
         (select percentile_cont(0.5) within group (order by extract(epoch from first_out - first_in) / 60) from resp where first_out is not null) frt,
         (select percentile_cont(0.5) within group (order by extract(epoch from t.closed_at - t.created_at) / 60) from tickets t where ${scope} and t.closed_at >= $3 and t.closed_at < $4) resolution`);
 
     const agents = await q(`${FRT} select u.id, coalesce(nullif(u.name, ''), u.email) as name,
-        (select count(*) from messages m join tickets t on t.id=m.ticket_id where ${scope} and m.sent_by=u.id and m.direction='out' and m.created_at >= $3 and m.created_at < $4)::int replies,
+        (select count(*) from messages m join tickets t on t.id=m.ticket_id where ${scope} and m.sent_by=u.id and m.direction='out' and m.kind='message' and m.created_at >= $3 and m.created_at < $4)::int replies,
         (select count(*) from tickets t where ${scope} and t.assignee_id=u.id and t.closed_at >= $3 and t.closed_at < $4)::int closed,
         (select percentile_cont(0.5) within group (order by extract(epoch from first_out - first_in) / 60) from resp where responder=u.id) frt,
         (select count(*) from policy_checks p join tickets t on t.id=p.ticket_id where ${scope} and p.kind='qa' and p.created_by=u.id and p.created_at >= $3 and p.created_at < $4)::int qa_checks,

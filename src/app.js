@@ -20,7 +20,7 @@ import { disputeRoutes } from './disputes/routes.js';
 import { refundRoutes } from './refunds/routes.js';
 import { teamRoutes } from './team/routes.js';
 import multer from 'multer';
-import { sendReply, SendError } from './mail/send.js';
+import { sendReply, sendForward, SendError } from './mail/send.js';
 import { ticketRoutes } from './tickets/routes.js';
 import { presenceRoutes, newerTeammateReply } from './tickets/presence.js';
 import { macroRoutes } from './macros.js';
@@ -116,6 +116,15 @@ export function createApp(deps) {
     } catch (e) {
       if (e instanceof SendError) return res.status({ empty: 400, not_found: 404, no_inbox: 409 }[e.code]).json({ error: e.code });
       console.error('send failed', e);
+      res.status(502).json({ error: 'send_failed' });
+    }
+  });
+  api.post('/tickets/:id/forward', async (req, res) => {
+    try {
+      res.json(await sendForward({ pool, mail, env }, { ticketId: Number(req.params.id), userId: req.user.id, to: req.body?.to, body: req.body?.body, clientId: req.user.client_id }));
+    } catch (e) {
+      if (e instanceof SendError) return e.code === 'bad_to' ? res.status(400).json({ error: 'invalid', field: 'to' }) : res.status({ not_found: 404, no_inbox: 409 }[e.code] || 400).json({ error: e.code });
+      console.error('forward failed', e);
       res.status(502).json({ error: 'send_failed' });
     }
   });

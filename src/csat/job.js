@@ -20,7 +20,7 @@ export async function sendDueSurveys({ pool, mail, env }) {
           and not exists (select 1 from csat_surveys s where s.ticket_id=t.id)
         order by t.closed_at limit 50`, [b.client_id, b.csat_delay_minutes, b.csat_enabled_at])).rows;
     for (const t of due) {
-      const lastOut = (await pool.query("select sent_by from messages where ticket_id=$1 and direction='out' and sent_by is not null order by created_at desc, id desc limit 1", [t.id])).rows[0];
+      const lastOut = (await pool.query("select sent_by from messages where ticket_id=$1 and direction='out' and kind='message' and sent_by is not null order by created_at desc, id desc limit 1", [t.id])).rows[0];
       const token = crypto.randomBytes(24).toString('base64url');
       const ins = await pool.query(`insert into csat_surveys (client_id, ticket_id, token, agent_id, customer_email) values ($1,$2,$3,$4,$5)
         on conflict (ticket_id) do nothing returning id`, [b.client_id, t.id, token, t.assignee_id || lastOut?.sent_by || null, t.email]);
