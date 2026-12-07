@@ -22,6 +22,7 @@ const HOWTO = [
   ['Turn desktop notifications on or off', 'Settings → My display', 'Turn on desktop notifications, then Allow in the browser', ALL],
   ['Set my status (Break, Meeting…)', 'top right, next to my name', 'pick Online, Break, Meeting, Unavailable or Back office', ['admin', 'agent', 'chargeback']],
   ['Find a ticket by its number', 'search box above the ticket list', 'type 1042 or #1042', ALL],
+  ['Copy a ticket number', 'the #number at the top of the open ticket', 'click it: "#1042 copied", then paste it in chat or an email', ALL],
   ['Reply by email, log a call/chat/text, or add a note', 'Reply via button above the reply box', 'pick where it goes, write, then Send or Send & Close', TEAM],
   ['Forward a ticket to the warehouse or a supplier', 'Reply via → Forward', 'type their email and an optional note, then Forward', TEAM],
   ['Close or reopen a ticket', 'Send & Close, or Ticket panel → Status', 'Closed when done; Open to reopen', TEAM],
@@ -91,7 +92,7 @@ function sections() {
     ] },
     { id: 'around', title: 'Finding your way around', roles: ALL, body: [
       p('The screen has three parts: the menu on the left, the ticket list in the middle, and the open ticket on the right.'),
-      p('Every ticket has its own number, like #1042, shown in the list and at the top of the ticket. Type the number (with or without #) in the search box to find it; use it when you talk about a ticket with your team or the customer.'),
+      p('Every ticket has its own number, like #1042, shown in the list and at the top of the ticket. Click the number at the top of a ticket to copy it. Type the number (with or without #) in the search box to find it; use it when you talk about a ticket with your team or the customer.'),
       p('Colours help you scan: the dot before each name is the status (blue = open, amber = pending, green = closed). Channels have their own colour (email teal, calls violet, chat pink, SMS orange), and each tag keeps the same colour everywhere. Your replies show in a dark bubble, customer messages in white, internal notes in yellow.'),
       table(['Where', 'What it\'s for'], [
         ['Open', 'every ticket waiting for an answer'],

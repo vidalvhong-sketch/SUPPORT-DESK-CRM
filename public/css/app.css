@@ -384,3 +384,7 @@ td.low { color: #b91c1c; font-weight: 600; }
 .rd-rules { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .rd-rules .x, .chip .x { border: 0; background: none; color: var(--mut); cursor: pointer; font-size: 1.1rem; margin-left: 6px; }
 .btn.small { min-height: 32px; padding: 0 10px; font-size: .85rem; }
+
+.tnum.copy { border: 1px solid var(--line); cursor: pointer; }
+.tnum.copy:hover { border-color: var(--accent); color: var(--accent); }
+.tnum.copy .copy-ic { opacity: .7; }
