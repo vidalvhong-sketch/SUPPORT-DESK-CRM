@@ -11,6 +11,7 @@ export function loadConfig(env = process.env) {
     ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY || '',
     ANTHROPIC_MODEL: env.ANTHROPIC_MODEL || 'claude-sonnet-5-5',
     BOOTSTRAP_ADMIN_EMAIL: env.BOOTSTRAP_ADMIN_EMAIL || '',
+    RESET_2FA_EMAIL: env.RESET_2FA_EMAIL || '',
     SEND_MODE: env.SEND_MODE === 'live' ? 'live' : 'draft',
     SERVICE_READ_ONLY: env.SERVICE_READ_ONLY === 'true',
   };

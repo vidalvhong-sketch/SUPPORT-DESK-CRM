@@ -173,6 +173,7 @@ function sections() {
         ['Can\'t sign in / Google blocks you', 'ask your admin to add your email as a user and as a Google test user'],
         ['Authenticator code rejected', 'wait for the next code; after 5 tries wait 10 minutes'],
         ['Lost or new phone', 'ask your admin to reset your 2FA'],
+        ['The admin is locked out of 2FA', 'in Railway, support-desk, Variables: add RESET_2FA_EMAIL = the admin’s email and deploy. Sign in with Google, scan the new QR code, then delete the variable'],
         ['Orders don\'t show for a customer', 'check the email matches their Shopify account; tell your lead if "Shopify not reachable" shows'],
         [`A ${store}'s emails stopped arriving`, `tell your admin which ${store} and since when`],
         ['Something looks out of date after an update', 'reload the page (Ctrl + Shift + R)'],
