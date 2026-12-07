@@ -11,9 +11,9 @@ const ROLES = ['admin', 'agent', 'observer', 'chargeback'];
 export function publicBrandingRoutes({ pool }) {
   const r = express.Router();
   r.get('/branding', async (req, res) => {
-    const { rows } = await pool.query('select company_name, accent, business_type, reply_qa, csat_enabled, csat_delay_minutes, logo is not null as has_logo, background is not null as has_bg from branding where client_id=1');
+    const { rows } = await pool.query('select company_name, accent, business_type, reply_qa, require_2fa, csat_enabled, csat_delay_minutes, logo is not null as has_logo, background is not null as has_bg from branding where client_id=1');
     const b = rows[0];
-    res.json({ companyName: b.company_name, accent: b.accent, businessType: b.business_type, replyQa: b.reply_qa, csatEnabled: b.csat_enabled, csatDelayMinutes: b.csat_delay_minutes, hasLogo: b.has_logo, hasBackground: b.has_bg });
+    res.json({ companyName: b.company_name, accent: b.accent, businessType: b.business_type, replyQa: b.reply_qa, requireTwoFactor: b.require_2fa, csatEnabled: b.csat_enabled, csatDelayMinutes: b.csat_delay_minutes, hasLogo: b.has_logo, hasBackground: b.has_bg });
   });
   for (const kind of ['logo', 'background']) {
     r.get(`/branding/${kind}`, async (req, res) => {
@@ -50,6 +50,10 @@ export function settingsRoutes({ pool }) {
     if (req.body.replyQa !== undefined) {
       if (!['true', 'false', true, false].includes(req.body.replyQa)) return res.status(400).json({ error: 'invalid', field: 'replyQa' });
       vals.push(String(req.body.replyQa) === 'true'); sets.push(`reply_qa=$${vals.length}`);
+    }
+    if (req.body.requireTwoFactor !== undefined) {
+      if (!['true', 'false', true, false].includes(req.body.requireTwoFactor)) return res.status(400).json({ error: 'invalid', field: 'requireTwoFactor' });
+      vals.push(String(req.body.requireTwoFactor) === 'true'); sets.push(`require_2fa=$${vals.length}`);
     }
     if (req.body.csatEnabled !== undefined) {
       if (!['true', 'false', true, false].includes(req.body.csatEnabled)) return res.status(400).json({ error: 'invalid', field: 'csatEnabled' });

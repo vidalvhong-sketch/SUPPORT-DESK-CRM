@@ -59,11 +59,12 @@ function branding() {
     h('option', { value: 'general', selected: S.branding.businessType === 'general' }, 'General business (inboxes only, no Shopify)'));
   const qa = h('input', { type: 'checkbox', checked: S.branding.replyQa !== false });
   const csat = h('input', { type: 'checkbox', checked: !!S.branding.csatEnabled });
+  const twoFa = h('input', { type: 'checkbox', checked: !!S.branding.requireTwoFactor });
   const csatDelay = h('select', { class: 'input' }, [[0, 'right after closing'], [60, '1 hour after closing'], [240, '4 hours after closing'], [1440, '1 day after closing']].map(([v, l]) => h('option', { value: v, selected: Number(S.branding.csatDelayMinutes ?? 60) === v }, l)));
   const submit = async (e) => {
     e.preventDefault();
     const fd = new FormData();
-    fd.append('replyQa', String(qa.checked)); fd.append('csatEnabled', String(csat.checked)); fd.append('csatDelayMinutes', csatDelay.value);
+    fd.append('replyQa', String(qa.checked)); fd.append('csatEnabled', String(csat.checked)); fd.append('csatDelayMinutes', csatDelay.value); fd.append('requireTwoFactor', String(twoFa.checked));
     fd.append('companyName', name.value); fd.append('accent', accent.value.toUpperCase()); fd.append('businessType', kind.value);
     if (logo.files[0]) fd.append('logo', logo.files[0]);
     if (bg.files[0]) fd.append('background', bg.files[0]);
@@ -76,6 +77,7 @@ function branding() {
     h('label', { class: 'row' }, qa, 'Check every reply with AI before it is sent (policy, order facts, tone)'),
     h('label', { class: 'row' }, csat, 'Email customers a 1–5 satisfaction survey when an email ticket is closed (live mode only)'),
     field('Send the survey', csatDelay),
+    h('label', { class: 'row' }, twoFa, 'Also require an authenticator code (Google Authenticator) after Google sign-in'),
     h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Save branding'))));
 }
 
