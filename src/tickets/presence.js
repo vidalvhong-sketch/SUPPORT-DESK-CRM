@@ -38,6 +38,6 @@ export function presenceRoutes({ pool }) {
 // A teammate's reply sent after the message this agent last saw.
 export async function newerTeammateReply(pool, ticketId, seenMessageId, userId) {
   const { rows } = await pool.query(`select m.created_at, coalesce(u.name, u.email, m.from_addr) as by from messages m left join users u on u.id=m.sent_by
-    where m.ticket_id=$1 and m.id > $2 and m.direction='out' and m.sent_by is distinct from $3 order by m.id desc limit 1`, [ticketId, seenMessageId, userId]);
+    where m.ticket_id=$1 and m.id > $2 and m.direction='out' and m.kind='message' and m.sent_by is distinct from $3 order by m.id desc limit 1`, [ticketId, seenMessageId, userId]);
   return rows[0] || null;
 }

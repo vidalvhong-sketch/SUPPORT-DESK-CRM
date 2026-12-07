@@ -318,3 +318,25 @@ td.low { color: #b91c1c; font-weight: 600; }
 .v-pending { --c: #FBBF24; } .v-closed { --c: #4ADE80; } .v-all { --c: #A5B4FC; }
 .nv b { background: rgba(255,255,255,.12); padding: 0 7px; border-radius: 9px; }
 .nv.on { box-shadow: inset 3px 0 0 var(--accent); }
+
+/* reply box: "Reply via" picker + To line */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.via-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.via-wrap { position: relative; }
+.via { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--c, var(--accent)) 40%, transparent);
+  background: color-mix(in srgb, var(--c, var(--accent)) 14%, transparent); color: var(--c, var(--accent)); font-weight: 600; cursor: pointer; }
+.via-menu { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 20; min-width: 190px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 6px; display: grid; gap: 2px; }
+.via-item { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 7px; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.via-item:hover, .via-item[aria-checked=true] { background: color-mix(in srgb, var(--c, var(--accent)) 14%, transparent); }
+.via-item[aria-checked=true] { font-weight: 600; }
+.m-email { --c: #0E9384; } .m-chat { --c: #DD2590; } .m-sms { --c: #EF6820; } .m-call { --c: #7A5AF8; } .m-note { --c: #B7791F; } .m-forward { --c: #2F6FED; }
+.to { flex: 1; font-size: .9rem; line-height: 1.6; }
+.to > * { margin-right: 6px; }
+.to label.row { display: inline-flex; }
+.to .input { display: inline-block; width: auto; min-width: 240px; min-height: 34px; vertical-align: middle; }
+.to .hint { font-size: .8rem; }
+.composer[data-mode=note] { border-top-color: #E2A33B; }
+.composer[data-mode=forward] { border-top-color: #2F6FED; }
+.composer[data-mode=chat] { border-top-color: #DD2590; } .composer[data-mode=sms] { border-top-color: #EF6820; } .composer[data-mode=call] { border-top-color: #7A5AF8; }
+.pill.fwd { --c: #2F6FED; text-transform: none; }
+.msg.out .pill { background: rgba(255,255,255,.16); color: var(--out-ink); }
