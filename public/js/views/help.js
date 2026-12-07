@@ -54,6 +54,7 @@ function sections() {
         ['📝 Internal note', 'your team only; customers never see notes. Use it for warehouse updates, approvals and hand-overs'],
         ['↪️ Forward', 'type an email address (warehouse, supplier, manager) and an optional note; the whole conversation is sent there from the store’s email. The ticket keeps its status'],
       ]),
+      p('Links in emails (https://…) are clickable and open in a new tab. Only open links you expect, like a Gmail forwarding confirmation; never type passwords into a page a customer sent.'),
       p('Customer photos show as thumbnails in the message; click to enlarge. Files over 15 MB (usually videos) show as "too large to import": ask the customer for a shorter clip or a photo.'),
     ] },
     { id: 'refunds', title: 'Logging refunds', roles: TEAM, body: [

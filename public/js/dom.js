@@ -32,3 +32,22 @@ export const when = (d) => (d ? new Date(d).toLocaleString([], { month: 'short',
 
 // Same tag → same colour everywhere (8 colours).
 export function tagColor(tag) { let n = 0; for (const c of String(tag)) n = (n * 31 + c.charCodeAt(0)) >>> 0; return 'c' + (n % 8); }
+
+// Turns https:// links in plain text into clickable links (new tab). Everything else stays text, so nothing in an email can run.
+export function linkify(text) {
+  const out = [];
+  const s = String(text ?? '');
+  const re = /https:\/\/[^\s<>"']+/g;
+  let last = 0; let m;
+  while ((m = re.exec(s))) {
+    let url = m[0];
+    const trail = url.match(/[.,;:!?)\]]+$/);
+    if (trail) url = url.slice(0, -trail[0].length);
+    if (m.index > last) out.push(s.slice(last, m.index));
+    out.push(h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, url));
+    last = m.index + url.length;
+    re.lastIndex = last;
+  }
+  if (last < s.length) out.push(s.slice(last));
+  return out;
+}
