@@ -26,6 +26,7 @@ function sections() {
     ] },
     { id: 'around', title: 'Finding your way around', roles: ALL, body: [
       p('The screen has three parts: the menu on the left, the ticket list in the middle, and the open ticket on the right.'),
+      p('Colours help you scan: the dot before each name is the status (blue = open, amber = pending, green = closed). Channels have their own colour (email teal, calls violet, chat pink, SMS orange), and each tag keeps the same colour everywhere. Your replies show in a dark bubble, customer messages in white, internal notes in yellow.'),
       table(['Where', 'What it\'s for'], [
         ['Open', 'every ticket waiting for an answer'],
         ['Assigned to me', 'your tickets; start your shift here'],

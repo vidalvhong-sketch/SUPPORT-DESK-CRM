@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { h, mount, when } from '../dom.js';
+import { h, mount, when, tagColor } from '../dom.js';
 import { S, toast, errText, canWrite, isEcom } from '../state.js';
 import { disputePanel } from '../disputes.js';
 import { refundPanel } from '../refunds.js';
@@ -33,7 +33,7 @@ export async function renderTicket(area, id, onChange) {
     h('div', { class: 'tx' }, m.body), attachmentList(m.attachments))) : h('div', { class: 'empty' }, 'No messages yet.'));
 
   const conv = h('div', { class: 'conv' },
-    h('div', { class: 'conv-head' }, presenceBanner, activity, h('h2', {}, t.subject), h('div', { class: 'muted' }, [t.storeName, t.channel, [t.customer.name, t.customer.email && !t.customer.email.endsWith('@phone.local') ? `<${t.customer.email}>` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' · '))),
+    h('div', { class: 'conv-head' }, presenceBanner, activity, h('h2', {}, t.subject), h('div', { class: 'row pills' }, h('span', { class: 'pill st-' + t.status }, t.status), h('span', { class: 'pill ch-' + t.channel }, t.channel), t.storeName ? h('span', { class: 'pill store' }, t.storeName) : null), h('div', { class: 'muted' }, [ [t.customer.name, t.customer.email && !t.customer.email.endsWith('@phone.local') ? `<${t.customer.email}>` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' · '))),
     timeline, canWrite() ? composer(t, isEmail, reload, id, lastSeen, () => { const fresh = Date.now() - lastKey > 8000; lastKey = Date.now(); if (fresh) beat(id); }) : null);
   const side = S.me.role === 'chargeback'
     ? h('aside', { class: 'side' }, disputePanel(id), refundPanel(id), customerPanel(t), fields(t, onChange))
@@ -164,7 +164,7 @@ function fields(t, onChange) {
       opts.map(([v, l]) => h('option', { value: v, selected: String(v) === String(value ?? '') }, l))));
   const tags = h('input', { class: 'input', value: t.tags.join(', '), disabled: ro, placeholder: 'refund, vip',
     onchange: (e) => patch({ tags: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) }) });
-  return h('div', { class: 'card' }, h('h3', {}, 'Ticket'),
+  return h('div', { class: 'card k-ticket' }, h('h3', {}, 'Ticket'),
     sel('Status', t.status, [['open', 'Open'], ['pending', 'Pending'], ['closed', 'Closed']], 'status'),
     sel('Priority', t.priority, [['low', 'Low'], ['normal', 'Normal'], ['high', 'High'], ['urgent', 'Urgent']], 'priority'),
     sel('Assignee', t.assignee?.id, [['', 'Unassigned'], ...S.agents.map((a) => [a.id, a.name])], 'assigneeId'),
@@ -192,11 +192,13 @@ function policyPanel(id) {
     } catch (x) { mount(out, h('p', { class: 'error' }, 'Could not check the policy right now.')); }
     btn.disabled = false; btn.textContent = 'Check again';
   } }, 'Check policy');
-  return h('div', { class: 'card' }, h('h3', {}, 'Reply Desk'), h('p', { class: 'muted' }, isEcom() ? "Checks the customer's message against this store's policies, using Shopify order data." : "Checks the customer's message against this inbox's policies."), btn, out);
+  return h('div', { class: 'card k-desk' }, h('h3', {}, 'Reply Desk'), h('p', { class: 'muted' }, isEcom() ? "Checks the customer's message against this store's policies, using Shopify order data." : "Checks the customer's message against this inbox's policies."), btn, out);
 }
 
 function customerPanel(t) {
-  const box = h('div', { class: 'card' }, h('h3', {}, 'Customer'), h('b', {}, t.customer.name || 'Unknown'), h('span', { class: 'muted' }, t.customer.email || ''));
+  const who = t.customer.name || t.customer.email || '?';
+  const initials = who.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+  const box = h('div', { class: 'card k-customer' }, h('h3', {}, 'Customer'), h('div', { class: 'row' }, h('span', { class: 'avatar ' + tagColor(who) }, initials), h('b', {}, t.customer.name || 'Unknown')), h('span', { class: 'muted' }, t.customer.email || ''));
   if (!isEcom() || !t.customer.email || t.customer.email.endsWith('@phone.local')) return box;
   const orders = h('div', {}, h('p', { class: 'muted' }, 'Loading Shopify orders…'));
   box.appendChild(orders);

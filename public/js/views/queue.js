@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { h, mount, ago } from '../dom.js';
+import { h, mount, ago, tagColor } from '../dom.js';
 import { S, canWrite, T } from '../state.js';
 import { renderTicket } from './ticket.js';
 import { refreshCounts } from '../app.js';
@@ -35,15 +35,15 @@ export async function renderQueue({ keepTicket = false } = {}) {
   let data;
   try { data = await api('GET', '/api/tickets?' + p); } catch { mount(list, h('div', { class: 'empty' }, 'Could not load tickets.')); return; }
   const rows = data.tickets.map((t) => h('button', { class: 'tk' + (t.id === S.selId ? ' on' : ''), type: 'button', onclick: () => { location.hash = '#ticket-' + t.id; } },
-    h('span', { class: 'nm' }, t.customer.name || t.customer.email || 'Unknown'), h('time', {}, ago(t.lastMessageAt)),
+    h('span', { class: 'nm' }, h('i', { class: 'dot st-' + t.status, title: t.status }), t.customer.name || t.customer.email || 'Unknown'), h('time', {}, ago(t.lastMessageAt)),
     h('span', { class: 'sb' }, t.subject), h('span', { class: 'sn' }, `${t.storeName || ''} · ${t.snippet}`),
     h('span', { class: 'tg' },
       (t.viewers || []).length ? h('span', { class: 'badge eye' + (t.viewers.some((v) => v.typing) ? ' typing' : ''), title: t.viewers.map((v) => `${v.name}${v.typing ? ' (typing)' : ''}`).join(', ') }, `${t.viewers.some((v) => v.typing) ? '✍️' : '👀'} ${t.viewers.map((v) => v.name.split(' ')[0]).join(', ')}`) : null,
-      t.channel !== 'email' ? h('span', { class: 'badge' }, t.channel) : null,
+      h('span', { class: 'badge ch ch-' + t.channel }, t.channel),
       ['urgent', 'high'].includes(t.priority) ? h('span', { class: 'badge ' + t.priority }, t.priority) : null,
-      t.status !== 'open' ? h('span', { class: 'badge' }, t.status) : null,
-      t.assignee ? h('span', { class: 'badge' }, t.assignee.name) : null,
-      t.tags.map((g) => h('span', { class: 'badge' }, '#' + g)))));
+      t.status !== 'open' ? h('span', { class: 'badge st st-' + t.status }, t.status) : null,
+      t.assignee ? h('span', { class: 'badge who' }, t.assignee.name) : null,
+      t.tags.map((g) => h('span', { class: 'badge tag ' + tagColor(g) }, '#' + g)))));
   const pages = Math.max(1, Math.ceil(data.total / 50));
   mount(list, rows.length ? rows : h('div', { class: 'empty' }, S.q ? 'No tickets match that search.' : 'Nothing here. Nice work!'),
     pages > 1 ? h('div', { class: 'pager' },
