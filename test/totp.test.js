@@ -11,6 +11,7 @@ async function signedIn(extra = {}) {
   let t = new Date('2026-12-01T00:00:00Z').getTime();
   const ctx = await buildApp({ google, now: () => new Date(t), ...extra });
   await ctx.pool.query("insert into users (email, name, role, approved) values ('ana@example.com','Ana','agent',true)");
+  await ctx.pool.query('update branding set require_2fa=true');
   await ctx.pool.query("update branding set company_name='Purenyx Support'");
   const agent = request.agent(ctx.app);
   await agent.post('/auth/google').send({ credential: 'good' });

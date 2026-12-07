@@ -38,6 +38,8 @@ export function authRoutes({ pool, google, env, now = () => new Date() }) {
     res.json({ ok: true });
   });
 
+  const twoFactorRequired = async () => (await pool.query('select require_2fa from branding where client_id=1')).rows[0]?.require_2fa === true;
+
   r.post('/google', async (req, res) => {
     let profile;
     try { profile = await google.verifyIdToken(String(req.body?.credential || '')); }
@@ -50,10 +52,11 @@ export function authRoutes({ pool, google, env, now = () => new Date() }) {
     }
     await new Promise((ok, fail) => req.session.regenerate((e) => (e ? fail(e) : ok())));
     req.session.userId = u.id;
-    req.session.twoFactorOk = false;
+    const required = await twoFactorRequired();
+    req.session.twoFactorOk = !required;
     if (profile.name) await pool.query("update users set name=$2 where id=$1 and name=''", [u.id, profile.name]);
     await audit(pool, { userId: u.id, action: 'login' });
-    res.json({ needs2fa: true, enrolled: u.totp_enabled });
+    res.json(required ? { needs2fa: true, enrolled: u.totp_enabled } : { needs2fa: false });
   });
 
   r.get('/config', (req, res) => res.json({ googleClientId: env?.GOOGLE_CLIENT_ID || '', sendMode: env?.SEND_MODE === 'live' ? 'live' : 'draft', readOnly: String(env?.SERVICE_READ_ONLY) === 'true' }));
@@ -63,10 +66,10 @@ export function authRoutes({ pool, google, env, now = () => new Date() }) {
     req.session.destroy(() => res.status(204).end());
   });
 
-  r.get('/me', (req, res) => {
+  r.get('/me', async (req, res) => {
     if (!req.user) return res.status(401).json({ error: 'auth' });
     const u = req.user;
-    res.json({ id: u.id, email: u.email, name: u.name, role: u.role, theme: u.theme, textSize: u.text_size, twoFactorOk: !!req.session.twoFactorOk, enrolled: u.totp_enabled });
+    res.json({ id: u.id, email: u.email, name: u.name, role: u.role, theme: u.theme, textSize: u.text_size, twoFactorOk: !!req.session.twoFactorOk, twoFactorRequired: await twoFactorRequired(), enrolled: u.totp_enabled });
   });
 
   if (env?.NODE_ENV === 'test') {

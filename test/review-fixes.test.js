@@ -115,6 +115,7 @@ test('I5: 2FA lockout survives signing in again, and a used code cannot be repla
   const google = fakeGoogle({ good: { email: 'ana@example.com', name: 'Ana' } });
   const { app, pool, close } = await buildApp({ google });
   await pool.query("insert into users (email, name, role, approved) values ('ana@example.com','Ana','agent',true)");
+  await pool.query('update branding set require_2fa=true');
   const a = request.agent(app);
   await a.post('/auth/google').send({ credential: 'good' });
   await a.post('/auth/2fa/setup');

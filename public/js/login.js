@@ -24,6 +24,7 @@ async function onCredential(resp) {
   show('');
   try {
     const r = await api('POST', '/auth/google', { credential: resp.credential }, { noRedirect: true });
+    if (!r.needs2fa) { location.href = '/'; return; }
     if (r.enrolled) return codeForm(null);
     const setup = await api('POST', '/auth/2fa/setup', {}, { noRedirect: true });
     codeForm(setup.qrDataUrl);
@@ -38,7 +39,7 @@ async function boot() {
   try {
     const me = await api('GET', '/auth/me', undefined, { noRedirect: true });
     if (me.twoFactorOk) { location.href = '/'; return; }
-    return codeForm(me.enrolled ? null : (await api('POST', '/auth/2fa/setup', {}, { noRedirect: true })).qrDataUrl);
+    if (me.twoFactorRequired) return codeForm(me.enrolled ? null : (await api('POST', '/auth/2fa/setup', {}, { noRedirect: true })).qrDataUrl);
   } catch { /* not signed in */ }
   const holder = h('div', { id: 'gsi' });
   mount(step, holder);

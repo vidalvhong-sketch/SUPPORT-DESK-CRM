@@ -20,9 +20,9 @@ function sections() {
     { id: 'sign-in', title: 'First sign-in (5 minutes)', roles: ALL, body: [
       ol(['Bookmark this page: ', h('a', { href: location.origin }, location.host), '.'],
         ['Click ', b('Sign in with Google'), ' and choose the Google account your admin added. If Google says "hasn\'t verified this app", click ', b('Continue'), '.'],
-        ['Install ', b('Google Authenticator'), ' on your phone (free). Scan the QR code on screen, then type the 6-digit code. You enter a fresh code each time you sign in.'],
+        ['If your admin turned on authenticator codes: install ', b('Google Authenticator'), ' on your phone (free), scan the QR code on screen, then type the 6-digit code. You enter a fresh code each time you sign in.'],
         ['Go to ', b('Settings → My display'), ': choose Light, Dark or Coffee and your text size, then click ', b('Turn on desktop notifications'), ' and allow them.']),
-      p('Never share your codes or screenshots of the QR code. Five wrong codes lock you out for 10 minutes. If you lose or change your phone, tell your admin straight away to reset your 2FA.'),
+      p('Keep 2-Step Verification on for your Google account, because it protects your desk sign-in. If codes are on: never share your codes or screenshots of the QR code. Five wrong codes lock you out for 10 minutes. If you lose or change your phone, tell your admin straight away to reset your 2FA.'),
     ] },
     { id: 'around', title: 'Finding your way around', roles: ALL, body: [
       p('The screen has three parts: the menu on the left, the ticket list in the middle, and the open ticket on the right.'),
@@ -123,6 +123,7 @@ function sections() {
         ['Accent colour', 'Company branding', 'the colour of buttons and highlights. Pick a colour, then Save branding.'],
         ['Business type', 'Company branding', 'E-commerce = stores + Shopify. General business = plain inboxes (Support, Sales…), no Shopify anywhere. The page reloads after you change it.'],
         ['AI check before sending', 'Company branding', 'tick "Check every reply with AI before it is sent" to review each reply against the policies and order facts before it goes out. Untick to switch off.'],
+        ['Authenticator codes (2FA)', 'Company branding', 'off by default: people sign in with Google only (their email must be on the People list). Tick "Also require an authenticator code" to ask everyone for a 6-digit code after Google sign-in. Untick to switch off.'],
         ['Satisfaction surveys', 'Company branding', 'tick "Email customers a 1–5 satisfaction survey" and choose when (right away, 1 hour, 4 hours, 1 day after closing). Only sent in live mode, for email tickets.'],
         ['People and access', 'People', 'type an email (+ name), pick Agent, Admin, Chargeback team or View only, click Add person. Change someone’s role with the dropdown in their row; "Approved · remove" blocks them from signing in (click again to let them back). The 2FA column shows who finished setup.'],
         [`${T().one} policies`, `${T().one} policies`, `choose a ${store}, fill in each section (Refunds, Returns, Shipping…), Add section for anything else, then Save policies. The policy check and the AI check only know what is written here, so keep it exact (days, conditions, exceptions).`],

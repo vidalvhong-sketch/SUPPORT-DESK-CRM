@@ -8,6 +8,7 @@ const google = fakeGoogle({ good: { email: 'Ana@Example.com', name: 'Ana' }, str
 async function setup(env) {
   const ctx = await buildApp({ google, env });
   await ctx.pool.query("insert into users (email, name, role, approved) values ('ana@example.com','Ana','agent',true)");
+  await ctx.pool.query('update branding set require_2fa=true');
   return ctx;
 }
 
