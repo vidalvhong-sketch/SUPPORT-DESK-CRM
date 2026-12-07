@@ -82,3 +82,15 @@ test('log a follow-up message on a hand-logged ticket', async () => {
   assert.equal((await agent.post(`/api/tickets/${t.body.id}/log`).send({ text: '' })).status, 400);
   await close();
 });
+
+test('linkify makes https links clickable and keeps everything else as text', async () => {
+  const { linkify } = await import('../public/js/dom.js');
+  const el = h('div', {}, linkify('Confirm: https://mail-settings.google.com/mail/vf-abc?x=1&y=2. Or javascript:alert(1) <b>hi</b> http://plain.example'));
+  const links = el.querySelectorAll('a');
+  assert.equal(links.length, 1);
+  assert.equal(links[0].getAttribute('href'), 'https://mail-settings.google.com/mail/vf-abc?x=1&y=2');
+  assert.equal(links[0].getAttribute('target'), '_blank');
+  assert.equal(links[0].getAttribute('rel'), 'noopener noreferrer');
+  assert.equal(el.textContent, 'Confirm: https://mail-settings.google.com/mail/vf-abc?x=1&y=2. Or javascript:alert(1) <b>hi</b> http://plain.example');
+  assert.equal(el.querySelector('b'), null);
+});

@@ -48,6 +48,7 @@ function sections() {
         [b('Tick "and close"'), ' if this fully solves it, then click ', b('Send'), '.'],
         [b('AI check:'), ' for a few seconds the button says "Checking reply…". If it passes, the reply goes out. If a yellow box appears, fix what it lists with ', b('Edit my reply'), '; use ', b('Send anyway'), ' only when you are sure. Sending anyway is recorded.']),
       p(b('Internal note'), ' (tab above the reply box) is for your team only; customers never see notes. Use it for warehouse updates, approvals and hand-overs.'),
+      p('Links in emails (https://…) are clickable and open in a new tab. Only open links you expect, like a Gmail forwarding confirmation; never type passwords into a page a customer sent.'),
       p('Customer photos show as thumbnails in the message; click to enlarge. Files over 15 MB (usually videos) show as "too large to import": ask the customer for a shorter clip or a photo.'),
     ] },
     { id: 'refunds', title: 'Logging refunds', roles: TEAM, body: [
