@@ -32,7 +32,7 @@ export function exportHandler({ pool }) {
       range = ` and ${col} >= (${add(from)}::date)::timestamp at time zone ${TZ} and ${col} < (${add(to)}::date + 1)::timestamp at time zone ${TZ}`;
     }
     const fmt = (col) => `to_char(${col} at time zone ${TZ}, 'YYYY-MM-DD HH24:MI')`;
-    const { rows } = await pool.query(`select t.id, s.name store, t.channel, t.status, t.priority, u.name assignee, t.tags,
+    const { rows } = await pool.query(`select t.number, s.name store, t.channel, t.status, t.priority, u.name assignee, t.tags,
         c.name customer, c.email, t.subject, ${fmt('t.created_at')} created, ${fmt('t.last_message_at')} activity, ${fmt('t.closed_at')} closed,
         (select count(*) from messages m where m.ticket_id=t.id and m.direction='in')::int "customerMessages",
         (select count(*) from messages m where m.ticket_id=t.id and m.direction='out' and m.kind='message')::int "agentReplies",

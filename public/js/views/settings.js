@@ -6,14 +6,14 @@ import { S, toast, errText, isAdmin, T } from '../state.js';
 // Access levels. Stored names stay admin / agent / observer; observer is shown as "View only".
 const ROLE_OPTIONS = [['admin', 'Admin'], ['agent', 'Agent'], ['chargeback', 'Chargeback team'], ['observer', 'View only']];
 const ROLE_HELP = 'Admin: everything, including settings, stores, inboxes, users and reports. Agent: answers emails, logs calls, chats and texts, notes, assigns and closes tickets; cannot change settings. Chargeback team: reads tickets and updates only the chargeback part (status, amount, deadline, chargeback notes); cannot reply to customers or change settings. View only: reads every ticket, chargebacks and the reports; cannot reply or change anything.';
-import { reloadBasics } from '../app.js';
+import { reloadBasics, refreshCounts } from '../app.js';
 import { notificationsOn, enableNotifications, disableNotifications } from '../live.js';
 
 const DEFAULT_SECTIONS = ['Refunds', 'Shipping', 'Subscriptions', 'Exchanges'];
 const field = (label, el) => h('label', { class: 'field' }, label, el);
 
 export function renderSettings() {
-  const page = h('div', { class: 'page' }, display(), isAdmin() ? [branding(), users(), macros(), policies()] : null);
+  const page = h('div', { class: 'page' }, display(), isAdmin() ? [branding(), users(), folders(), macros(), policies()] : null);
   mount(document.getElementById('main'), page);
 }
 
@@ -103,6 +103,32 @@ function users() {
     catch (x) { toast(errText(x)); }
   } }, email, name, role, h('button', { class: 'btn primary', type: 'submit' }, 'Add person'));
   sec.append(table, add);
+  draw();
+  return sec;
+}
+
+function folders() {
+  const sec = h('section', {}, h('h2', {}, 'Folders'), h('p', { class: 'muted' }, 'Agents move tickets into folders from the Ticket panel. Tickets in a folder marked "hide from inbox" (like Spam) only show inside that folder.'));
+  const list = h('div', {});
+  const save = async (f, body) => { try { await api('PATCH', `/api/folders/${f.id}`, body); await reloadBasics(); await refreshCounts(); draw(); } catch (x) { toast(x.data?.error === 'exists' ? 'A folder with that name already exists.' : errText(x)); } };
+  const draw = () => mount(list, h('table', { class: 'list' }, h('tbody', {}, S.folders.map((f) => h('tr', {},
+    h('td', {}, h('input', { class: 'input', value: f.name, 'aria-label': `Rename ${f.name}`, onchange: (e) => save(f, { name: e.target.value }) })),
+    h('td', {}, h('input', { class: 'input', type: 'color', value: f.color, 'aria-label': `${f.name} colour`, onchange: (e) => save(f, { color: e.target.value }) })),
+    h('td', {}, h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: f.hideFromInbox, onchange: (e) => save(f, { hideFromInbox: e.target.checked }) }), 'hide from inbox')),
+    h('td', {}, h('button', { class: 'btn', type: 'button', onclick: async (e) => {
+      if (e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = 'Click again to delete'; return; }
+      try { await api('DELETE', `/api/folders/${f.id}`); await reloadBasics(); await refreshCounts(); draw(); toast('Folder deleted. Its tickets are back in the inbox.'); } catch (x) { toast(errText(x)); }
+    } }, 'Delete')))))));
+  const name = h('input', { class: 'input', required: true, maxlength: '40', placeholder: 'e.g. Wholesale, Influencers, Legal', 'aria-label': 'Folder name' });
+  const color = h('input', { class: 'input', type: 'color', value: '#2F6FED', 'aria-label': 'New folder colour' });
+  const hide = h('input', { type: 'checkbox' });
+  const add = h('form', { onsubmit: async (e) => {
+    e.preventDefault();
+    try { await api('POST', '/api/folders', { name: name.value, color: color.value, hideFromInbox: hide.checked }); name.value = ''; hide.checked = false; await reloadBasics(); await refreshCounts(); draw(); toast('Folder added.'); }
+    catch (x) { toast(x.data?.error === 'exists' ? 'A folder with that name already exists.' : errText(x)); }
+  } }, h('div', { class: 'grid2' }, field('Name', name), field('Colour', color)), h('label', { class: 'row' }, hide, 'Hide its tickets from the inbox (like Spam)'),
+  h('button', { class: 'btn primary', type: 'submit' }, 'Add folder'));
+  sec.append(list, add);
   draw();
   return sec;
 }

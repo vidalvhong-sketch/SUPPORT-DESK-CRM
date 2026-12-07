@@ -35,7 +35,7 @@ export async function renderTicket(area, id, onChange) {
     h('div', { class: 'tx' }, linkify(m.body)), attachmentList(m.attachments))) : h('div', { class: 'empty' }, 'No messages yet.'));
 
   const conv = h('div', { class: 'conv' },
-    h('div', { class: 'conv-head' }, presenceBanner, activity, h('h2', {}, t.subject), h('div', { class: 'row pills' }, h('span', { class: 'pill st-' + t.status }, t.status), h('span', { class: 'pill ch-' + t.channel }, t.channel), t.storeName ? h('span', { class: 'pill store' }, t.storeName) : null), h('div', { class: 'muted' }, [ [t.customer.name, t.customer.email && !t.customer.email.endsWith('@phone.local') ? `<${t.customer.email}>` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' · '))),
+    h('div', { class: 'conv-head' }, presenceBanner, activity, h('h2', {}, h('span', { class: 'tnum' }, '#' + t.number), ' ', t.subject), h('div', { class: 'row pills' }, h('span', { class: 'pill st-' + t.status }, t.status), h('span', { class: 'pill ch-' + t.channel }, t.channel), t.storeName ? h('span', { class: 'pill store' }, t.storeName) : null), h('div', { class: 'muted' }, [ [t.customer.name, t.customer.email && !t.customer.email.endsWith('@phone.local') ? `<${t.customer.email}>` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' · '))),
     timeline, canWrite() ? composer(t, isEmail, reload, id, lastSeen, () => { const fresh = Date.now() - lastKey > 8000; lastKey = Date.now(); if (fresh) beat(id); }) : null);
   const side = S.me.role === 'chargeback'
     ? h('aside', { class: 'side' }, disputePanel(id), refundPanel(id), customerPanel(t), fields(t, onChange))
@@ -91,7 +91,9 @@ function composer(t, isEmail, onChange, id, lastSeen, onType) {
       : mode === 'forward' ? (draft() ? 'Save forward as draft' : 'Forward')
         : fromCustomer.checked ? `Log customer ${LOG[mode]}` : `Log ${LOG[mode]}`);
   const fwdTo = h('input', { class: 'input', type: 'email', placeholder: 'name@example.com', 'aria-label': 'Forward to' });
-  const send = h('button', { class: 'btn primary', type: 'submit' }, sendLabel());
+  const send = h('button', { class: 'btn primary', type: 'submit', onclick: () => { close.checked = false; } }, sendLabel());
+  const closeLabel = () => (mode === 'email' ? (draft() ? 'Save draft & Close' : 'Send & Close') : mode === 'note' ? 'Add note & Close' : 'Log & Close');
+  const sendClose = h('button', { class: 'btn send-close', type: 'button', onclick: () => { close.checked = true; box.requestSubmit(); } }, closeLabel());
   const viaBtn = h('button', { class: 'via', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
   const menu = h('div', { class: 'via-menu', role: 'menu', hidden: true });
   const toLine = h('div', { class: 'to' });
@@ -147,17 +149,20 @@ function composer(t, isEmail, onChange, id, lastSeen, onType) {
     e.preventDefault();
     const text = ta.value.trim();
     if (!text && mode !== 'forward') return toast('Write something first.');
-    send.disabled = true;
+    send.disabled = true; sendClose.disabled = true;
     try {
-      if (mode === 'note') await api('POST', `/api/tickets/${id}/notes`, { body: text });
+      if (mode === 'note') {
+        await api('POST', `/api/tickets/${id}/notes`, { body: text });
+        if (close.checked) await api('PATCH', `/api/tickets/${id}`, { status: 'closed' });
+      }
       else if (mode === 'forward') {
-        if (!fwdTo.value.trim()) { send.disabled = false; fwdTo.focus(); return toast('Type the email address to forward to.'); }
+        if (!fwdTo.value.trim()) { send.disabled = false; sendClose.disabled = false; fwdTo.focus(); return toast('Type the email address to forward to.'); }
         const r = await api('POST', `/api/tickets/${id}/forward`, { to: fwdTo.value.trim(), body: text });
         toast(r.mode === 'draft' ? 'Forward saved as a draft (test mode).' : `Forwarded to ${fwdTo.value.trim()}.`);
         fwdTo.value = '';
       } else if (mode === 'email') {
         const r = await sendReplyChecked(force);
-        if (!r) { send.disabled = false; return; }
+        if (!r) { send.disabled = false; sendClose.disabled = false; return; }
         files = []; drawFiles(); clash.hidden = true; qaBox.hidden = true; qaDone = null;
         toast(r.mode === 'draft' ? 'Saved as a draft (test mode).' : 'Reply sent.');
       } else {
@@ -168,7 +173,7 @@ function composer(t, isEmail, onChange, id, lastSeen, onType) {
       ta.value = ''; drafts.delete(id);
       onChange();
     } catch (x) { toast(errText(x)); }
-    send.disabled = false;
+    send.disabled = false; sendClose.disabled = false;
   } });
   const customer = t.customer.name || t.customer.email || 'the customer';
   const drawTabs = () => {
@@ -188,11 +193,12 @@ function composer(t, isEmail, onChange, id, lastSeen, onType) {
     box.dataset.mode = mode;
     attach.hidden = mode !== 'email';
     fileList.hidden = mode !== 'email';
-    close.parentElement && (close.parentElement.hidden = mode === 'forward');
+    sendClose.hidden = mode === 'forward';
+    sendClose.textContent = closeLabel();
     send.textContent = sendLabel();
   };
   document.addEventListener('click', (e) => { if (!box.contains(e.target)) closeMenu(); });
-  mount(box, clash, qaBox, tabs, ta, fileList, picker, h('div', { class: 'row' }, macroSel, ai, attach, h('span', { class: 'spacer' }), h('label', { class: 'row' }, close, 'and close'), send));
+  mount(box, clash, qaBox, tabs, ta, fileList, picker, h('div', { class: 'row' }, macroSel, ai, attach, h('span', { class: 'spacer' }), h('div', { class: 'send-row' }, send, sendClose)));
   drawTabs();
   return box;
 }
@@ -209,6 +215,9 @@ function fields(t, onChange) {
     sel('Status', t.status, [['open', 'Open'], ['pending', 'Pending'], ['closed', 'Closed']], 'status'),
     sel('Priority', t.priority, [['low', 'Low'], ['normal', 'Normal'], ['high', 'High'], ['urgent', 'Urgent']], 'priority'),
     sel('Assignee', t.assignee?.id, [['', 'Unassigned'], ...S.agents.map((a) => [a.id, a.name])], 'assigneeId'),
+    h('label', { class: 'field' }, 'Folder', h('select', { class: 'input', disabled: ro, 'aria-label': 'Folder',
+      onchange: (e) => patch({ folderId: e.target.value ? Number(e.target.value) : null }) },
+      h('option', { value: '' }, 'No folder'), S.folders.map((f) => h('option', { value: f.id, selected: t.folder?.id === f.id }, f.name)))),
     h('label', { class: 'field' }, 'Tags', tags));
 }
 

@@ -21,29 +21,34 @@ function layout() {
 
 export async function renderQueue({ keepTicket = false } = {}) {
   const { list, head, area } = layout();
-  const search = h('input', { class: 'input', type: 'search', placeholder: 'Search name, email, subject, message', value: S.q, 'aria-label': 'Search tickets',
+  const search = h('input', { class: 'input', type: 'search', placeholder: 'Search #ticket, name, email, subject, message', value: S.q, 'aria-label': 'Search tickets',
     oninput: (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { S.q = e.target.value; S.page = 1; renderQueue({ keepTicket: true }); }, 300); } });
-  if (!head.querySelector('input') || head.dataset.view !== S.view) {
+  const headKey = S.folder ? 'f' + S.folder : S.view;
+  const folderName = S.folder ? S.folders.find((f) => f.id === S.folder)?.name : null;
+  if (!head.querySelector('input') || head.dataset.view !== headKey) {
     mount(head,
-      h('div', { class: 'row' }, h('h2', {}, LABELS[S.view] || 'Tickets'), h('span', { class: 'spacer' }),
+      h('div', { class: 'row' }, h('h2', {}, folderName || LABELS[S.view] || 'Tickets'), h('span', { class: 'spacer' }),
         h('button', { class: 'btn', type: 'button', onclick: () => downloadForm(area) }, 'Download'),
         canWrite() ? h('button', { class: 'btn', type: 'button', onclick: () => logForm(area) }, 'New ticket') : null),
       search);
-    head.dataset.view = S.view;
+    head.dataset.view = headKey;
   }
   const p = new URLSearchParams({ view: S.view, storeId: S.storeId, channel: S.channel, q: S.q, page: S.page });
+  if (S.folder) p.set('folder', S.folder);
   let data;
   try { data = await api('GET', '/api/tickets?' + p); } catch { mount(list, h('div', { class: 'empty' }, 'Could not load tickets.')); return; }
   const rows = data.tickets.map((t) => h('button', { class: 'tk' + (t.id === S.selId ? ' on' : ''), type: 'button', onclick: () => { location.hash = '#ticket-' + t.id; } },
-    h('span', { class: 'nm' }, h('i', { class: 'dot st-' + t.status, title: t.status }), t.customer.name || t.customer.email || 'Unknown'), h('time', {}, ago(t.lastMessageAt)),
+    h('span', { class: 'nm' }, h('i', { class: 'dot st-' + t.status, title: t.status }), t.customer.name || t.customer.email || 'Unknown'), h('span', { class: 'tr' }, h('span', { class: 'tnum' }, '#' + t.number), h('time', {}, ago(t.lastMessageAt))),
     h('span', { class: 'sb' }, t.subject), h('span', { class: 'sn' }, `${t.storeName || ''} · ${t.snippet}`),
     h('span', { class: 'tg' },
       (t.viewers || []).length ? h('span', { class: 'badge eye' + (t.viewers.some((v) => v.typing) ? ' typing' : ''), title: t.viewers.map((v) => `${v.name}${v.typing ? ' (typing)' : ''}`).join(', ') }, `${t.viewers.some((v) => v.typing) ? '✍️' : '👀'} ${t.viewers.map((v) => v.name.split(' ')[0]).join(', ')}`) : null,
       h('span', { class: 'badge ch ch-' + t.channel }, t.channel),
       ['urgent', 'high'].includes(t.priority) ? h('span', { class: 'badge ' + t.priority }, t.priority) : null,
       t.status !== 'open' ? h('span', { class: 'badge st st-' + t.status }, t.status) : null,
+      t.folder ? h('span', { class: 'badge folder', 'data-color': t.folder.color }, '📁 ' + t.folder.name) : null,
       t.assignee ? h('span', { class: 'badge who' }, t.assignee.name) : null,
       t.tags.map((g) => h('span', { class: 'badge tag ' + tagColor(g) }, '#' + g)))));
+  rows.forEach((r) => r.querySelectorAll('.badge.folder').forEach((b) => b.style.setProperty('--c', b.dataset.color)));
   const pages = Math.max(1, Math.ceil(data.total / 50));
   mount(list, rows.length ? rows : h('div', { class: 'empty' }, S.q ? 'No tickets match that search.' : 'Nothing here. Nice work!'),
     pages > 1 ? h('div', { class: 'pager' },
