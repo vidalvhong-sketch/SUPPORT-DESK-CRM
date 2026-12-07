@@ -27,7 +27,7 @@ export function renderNav() {
   const inQueue = !hash.startsWith('#settings') && !hash.startsWith('#integrations') && !hash.startsWith('#reports') && !hash.startsWith('#chargebacks') && !hash.startsWith('#help') && !hash.startsWith('#team');
   const go = (v) => () => { S.view = v; S.page = 1; S.selId = null; location.hash = '#queue'; renderQueue(); renderNav(); };
   mount(nav,
-    VIEWS.map(([k, l]) => h('button', { class: 'nv' + (inQueue && S.view === k ? ' on' : ''), type: 'button', onclick: go(k) }, h('span', {}, l), h('b', {}, S.counts[k] ?? ''))),
+    VIEWS.map(([k, l]) => h('button', { class: 'nv' + (inQueue && S.view === k ? ' on' : ''), type: 'button', onclick: go(k) }, h('i', { class: 'vdot v-' + k }), h('span', {}, l), h('b', {}, S.counts[k] ?? ''))),
     h('div', { class: 'nh' }, T().one),
     h('select', { class: 'input', 'aria-label': `${T().one} filter`, onchange: (e) => { S.storeId = e.target.value; S.page = 1; refreshCounts(); renderQueue(); } },
       h('option', { value: '' }, T().all), S.stores.map((s) => h('option', { value: s.id, selected: String(s.id) === String(S.storeId) }, s.name))),

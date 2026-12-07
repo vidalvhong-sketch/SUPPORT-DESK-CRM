@@ -6,14 +6,17 @@
 :root, :root[data-theme=light] {
   --bg: #FFFFFF; --panel: #F4F7FA; --ink: #10223A; --mut: #5A6B80; --line: #E1E8EF;
   --side: #10223A; --side-ink: #DCE8F4; --note: #FFF5E3; --out: #EEF6FB; --sel: #E3F2FB; --danger: #B42318; --ok: #1D7F55;
+  --qbg: #FFFFFF; --tl: #E9EEF5; --sbg: #F6F8FB; --head: #FFFFFF; --cmp: #FFFFFF; --out-bg: #1E3A5F; --out-ink: #F2F6FB; --out-mut: #B8C7DA;
 }
 :root[data-theme=dark] {
   --bg: #0B1726; --panel: #0F1F33; --ink: #E6EEF7; --mut: #8EA2B8; --line: #1D2E45;
   --side: #07111D; --side-ink: #C9D7E6; --note: #2B2314; --out: #122A40; --sel: #12314A; --danger: #F97066; --ok: #5FD39B;
+  --qbg: #0E1C2E; --tl: #081320; --sbg: #0D1A2B; --head: #102238; --cmp: #102238; --out-bg: #1C4C7A; --out-ink: #EEF5FC; --out-mut: #A9C3DD;
 }
 :root[data-theme=coffee] {
   --bg: #F5EEE6; --panel: #EADCCB; --ink: #3B2A20; --mut: #6E5546; --line: #D9C6B1;
   --side: #3B2A20; --side-ink: #F1E4D6; --note: #FBEBCB; --out: #F0E3D3; --sel: #E2CDB4; --danger: #A1301F; --ok: #3F7A3A;
+  --qbg: #FFFBF6; --tl: #E6D5C1; --sbg: #F3E9DC; --head: #FFFBF6; --cmp: #FFFDF9; --out-bg: #5A3E2B; --out-ink: #FBF1E6; --out-mut: #E0CBB5;
 }
 
 * { box-sizing: border-box; min-width: 0; }
@@ -262,3 +265,56 @@ td.clip { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-spa
 .chip[aria-pressed=true] { background: var(--ink); color: var(--bg); }
 td.low { color: #b91c1c; font-weight: 600; }
 .btn.small { min-height: 28px; padding: 0 8px; font-size: .8rem; }
+
+
+/* ---------- colour layer: each area has its own shade, statuses and channels have their own colours ---------- */
+.queue { background: var(--qbg); }
+.queue-head { background: var(--head); }
+.conv-head { background: var(--head); }
+.timeline { background: var(--tl); }
+.composer { background: var(--cmp); border-top: 3px solid var(--accent); }
+.side { background: var(--sbg); }
+.msg { box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.msg.out { background: var(--out-bg); color: var(--out-ink); border-color: transparent; }
+.msg.out header, .msg.out header b { color: var(--out-mut); }
+.msg.out a { color: var(--out-ink); }
+.msg.note { border-color: #E2A33B; }
+
+/* status: open = blue, pending = amber, closed = green */
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; flex: none; }
+.st-open { --c: #2F6FED; } .st-pending { --c: #E8930C; } .st-closed { --c: #1F9D55; }
+.dot.st-open, .dot.st-pending, .dot.st-closed { background: var(--c); }
+.badge.st, .pill { background: color-mix(in srgb, var(--c, var(--mut)) 16%, transparent); color: var(--c, var(--mut)); font-weight: 600; }
+.pill { font-size: .75rem; padding: 3px 10px; border-radius: 999px; text-transform: capitalize; }
+.pills { margin: 6px 0 2px; gap: 6px; }
+
+/* channels: email teal, call violet, chat pink, sms orange */
+.ch-email { --c: #0E9384; } .ch-call { --c: #7A5AF8; } .ch-chat { --c: #DD2590; } .ch-sms { --c: #EF6820; }
+.badge.ch, .pill.ch-email, .pill.ch-call, .pill.ch-chat, .pill.ch-sms { background: color-mix(in srgb, var(--c) 15%, transparent); color: var(--c); font-weight: 600; }
+.pill.store { --c: var(--accent); }
+.badge.who { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+
+/* tags + avatars: 8 colours, same tag/name always gets the same colour */
+.c0 { --c: #2F6FED; } .c1 { --c: #0E9384; } .c2 { --c: #7A5AF8; } .c3 { --c: #DD2590; }
+.c4 { --c: #EF6820; } .c5 { --c: #1F9D55; } .c6 { --c: #C4320A; } .c7 { --c: #6172F3; }
+.badge.tag { background: color-mix(in srgb, var(--c) 15%, transparent); color: var(--c); font-weight: 500; }
+.avatar { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--c); color: #fff; font: 600 .8rem Inter, sans-serif; flex: none; }
+
+/* ticket list: status stripe on the left of every row */
+.tk { box-shadow: inset 3px 0 0 transparent; }
+.tk:has(.dot.st-pending) { box-shadow: inset 3px 0 0 #E8930C55; }
+.tk.on { box-shadow: inset 4px 0 0 var(--accent); }
+.tk .nm { display: flex; align-items: center; }
+
+/* side cards: coloured top bar + heading per card */
+.side .card { border-top: 3px solid var(--k, var(--line)); box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.side .card h3 { color: var(--k, var(--mut)); text-transform: uppercase; letter-spacing: .04em; font-size: .75rem; }
+.card.k-ticket { --k: #2F6FED; } .card.k-customer { --k: #0E9384; } .card.k-desk { --k: #7A5AF8; }
+.card.refunds { --k: #1F9D55; } .card.dispute { --k: #C4320A; }
+
+/* left menu: a coloured dot per view, like shared views */
+.vdot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--c); }
+.v-open { --c: #4C8DFF; } .v-mine { --c: #2DD4BF; } .v-unassigned { --c: #F472B6; }
+.v-pending { --c: #FBBF24; } .v-closed { --c: #4ADE80; } .v-all { --c: #A5B4FC; }
+.nv b { background: rgba(255,255,255,.12); padding: 0 7px; border-radius: 9px; }
+.nv.on { box-shadow: inset 3px 0 0 var(--accent); }

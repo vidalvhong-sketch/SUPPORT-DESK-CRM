@@ -29,3 +29,6 @@ export const ago = (d) => {
   const dd = Math.round(hh / 24); return dd < 30 ? dd + 'd' : new Date(d).toLocaleDateString();
 };
 export const when = (d) => (d ? new Date(d).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+
+// Same tag → same colour everywhere (8 colours).
+export function tagColor(tag) { let n = 0; for (const c of String(tag)) n = (n * 31 + c.charCodeAt(0)) >>> 0; return 'c' + (n % 8); }
