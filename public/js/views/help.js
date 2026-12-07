@@ -13,6 +13,38 @@ const table = (head, rows) => h('table', { class: 'tbl' }, h('thead', {}, h('tr'
 
 const ALL = ['admin', 'agent', 'chargeback', 'observer'];
 const TEAM = ['admin', 'agent'];
+const ADMIN = ['admin'];
+const VIEWERS = ['admin', 'observer'];
+
+// Quick guide rows: [I want to…, where, how, who can]. The Help Center shows only the rows for the reader's role.
+const HOWTO = [
+  ['Change my theme or text size', 'Settings → My display', 'pick Light, Dark or Coffee and Small, Normal or Large; it saves straight away', ALL],
+  ['Turn desktop notifications on or off', 'Settings → My display', 'Turn on desktop notifications, then Allow in the browser', ALL],
+  ['Set my status (Break, Meeting…)', 'top right, next to my name', 'pick Online, Break, Meeting, Unavailable or Back office', ['admin', 'agent', 'chargeback']],
+  ['Find a ticket by its number', 'search box above the ticket list', 'type 1042 or #1042', ALL],
+  ['Reply by email, log a call/chat/text, or add a note', 'Reply via button above the reply box', 'pick where it goes, write, then Send or Send & Close', TEAM],
+  ['Forward a ticket to the warehouse or a supplier', 'Reply via → Forward', 'type their email and an optional note, then Forward', TEAM],
+  ['Close or reopen a ticket', 'Send & Close, or Ticket panel → Status', 'Closed when done; Open to reopen', TEAM],
+  ['Assign a ticket', 'Ticket panel → Assignee', 'pick yourself or a teammate', TEAM],
+  ['Change priority', 'Ticket panel → Priority', 'Low, Normal, High or Urgent', TEAM],
+  ['Add or remove tags', 'Ticket panel → Tags', 'words separated by commas, then click outside the box', TEAM],
+  ['Move a ticket into a folder (or Spam)', 'Ticket panel → Folder', 'pick the folder; "No folder" takes it out', TEAM],
+  ['Log a refund', 'Refunds panel on the ticket', 'amount, type, reason, order → Log refund', TEAM],
+  ['Start a new ticket', 'New ticket (above the list)', 'Email sends a new email; Call, Chat or SMS records one', TEAM],
+  ['Download tickets as a spreadsheet', 'Download (above the list)', 'pick the dates, then Download', ALL],
+  ['Update a chargeback case', 'Chargeback panel on the ticket, or Chargebacks page', 'status, amounts, deadline, notes → Save', ['admin', 'chargeback']],
+  ['See reports or download them in Excel', 'Reports (left menu)', 'pick the dates; Download (Excel)', VIEWERS],
+  ['See who is online', 'Team (left menu)', 'status and time in status for everyone', VIEWERS],
+  ['Add a person or change their access', 'Settings → People', 'email + role → Add person; change the role in their row', ADMIN],
+  ['Add or rename a folder', 'Settings → Folders', 'name + colour → Add folder; rename or recolour in its row', ADMIN],
+  ['Change company name, logo, background or colour', 'Settings → Company branding', 'change it, then Save branding', ADMIN],
+  ['Turn surveys, the AI check or authenticator codes on or off', 'Settings → Company branding', 'tick or untick, then Save branding', ADMIN],
+  ['Write or update store policies', 'Settings → policies', 'pick the store, edit the sections, Save policies', ADMIN],
+  ['Add or delete macros (saved replies)', 'Settings → Macros', 'name + text → Add macro', ADMIN],
+  ['Add a store or inbox, connect its email or Shopify', 'Integrations', 'see "Integrations" below', ADMIN],
+  ['Change the address replies are sent from', 'Integrations → the store → Set up replies', 'that mailbox’s email and app password → Test and save', ADMIN],
+  ['Switch between test mode and live sending', 'hosting settings (SEND_MODE)', 'ask whoever hosts the desk; see "Hosting settings"', ADMIN],
+];
 
 function sections() {
   const store = T().lower;
@@ -23,6 +55,36 @@ function sections() {
         ['If your admin turned on authenticator codes: install ', b('Google Authenticator'), ' on your phone (free), scan the QR code on screen, then type the 6-digit code. You enter a fresh code each time you sign in.'],
         ['Go to ', b('Settings → My display'), ': choose Light, Dark or Coffee and your text size, then click ', b('Turn on desktop notifications'), ' and allow them.']),
       p('Keep 2-Step Verification on for your Google account, because it protects your desk sign-in. If codes are on: never share your codes or screenshots of the QR code. Five wrong codes lock you out for 10 minutes. If you lose or change your phone, tell your admin straight away to reset your 2FA.'),
+    ] },
+    { id: 'howto', title: 'How do I change…? (quick guide)', roles: ALL, body: [
+      p('Find what you want to change, then go where the middle column says. The sections further down explain each one step by step. This list only shows what your access level can change.'),
+      table(['I want to…', 'Where', 'How'], HOWTO.filter((r) => r[3].includes(S.me.role)).map((r) => r.slice(0, 3))),
+    ] },
+    { id: 'mine', title: 'My own settings', roles: ALL, body: [
+      p('Everyone can change these for themselves; it never changes anything for your teammates.'),
+      table(['Setting', 'How to change it'], [
+        ['Theme (Light, Dark, Coffee)', 'Settings → My display → pick one. It saves straight away.'],
+        ['Text size (Small, Normal, Large)', 'Settings → My display → pick one.'],
+        ['Desktop notifications', 'Settings → My display → Turn on desktop notifications, then click Allow in the browser. Click again to turn them off. If the browser blocked them, click the padlock next to the web address → Notifications → Allow.'],
+        ['My status', 'top right, next to your name: Online, Break, Meeting, Unavailable or Back office. Set it whenever you step away and back to Online when you return.'],
+        ['Sign out', 'top right → Sign out. Always sign out on shared computers.'],
+        ['My name', 'comes from your Google account the first time you sign in. Ask an admin if it needs changing.'],
+        ['Sign-in security', 'turn on 2-Step Verification in your Google account (myaccount.google.com → Security). The desk uses your Google sign-in.'],
+      ]),
+    ] },
+    { id: 'ticket-changes', title: 'Changing a ticket', roles: TEAM, body: [
+      p('Open the ticket. Everything below is in the ', b('Ticket'), ' panel on the right, unless it says otherwise. Changes save as soon as you pick something, and your teammates see them straight away.'),
+      table(['Change', 'How'], [
+        ['Status', 'Open = needs an answer; Pending = you answered and wait for the customer; Closed = done. Sending a reply sets Pending; Send & Close sets Closed; a new customer email sets Open again.'],
+        ['Reopen a closed ticket', 'Status → Open. A customer reply reopens it by itself.'],
+        ['Priority', 'Low, Normal, High or Urgent. High and Urgent show a badge in the list.'],
+        ['Assignee', 'pick yourself before you start working on it; pick another agent to hand it over (add an internal note saying why).'],
+        ['Folder', 'pick Escalation, Urgent, Spam or another folder; "No folder" takes it out. Spam hides it from Open and the other lists.'],
+        ['Tags', 'type words separated by commas (refund, vip, damaged), then click outside the box. Delete a word to remove that tag.'],
+        ['Where the reply goes', 'Reply via button above the reply box: Email, Chat, Text (SMS), Call, Internal note or Forward.'],
+        ['Refund given', 'Refunds panel: amount, type, reason, order → Log refund. Remove a wrong entry with × (click twice).'],
+      ]),
+      p('View-only and chargeback users see these fields greyed out; they can read but not change them.'),
     ] },
     { id: 'around', title: 'Finding your way around', roles: ALL, body: [
       p('The screen has three parts: the menu on the left, the ticket list in the middle, and the open ticket on the right.'),
@@ -105,15 +167,24 @@ function sections() {
         ['Click ', b(`Add ${store}`), '. Its card appears at the top of the page.']),
       h('h4', {}, '2. Connect its email: pick one way'),
       table(['Way', 'Best when', 'How'], [
-        ['Forwarding (recommended)', 'any provider: Gmail, Google Workspace, Zoho, Outlook', 'copy the address shown under "Forward support emails to" (Copy button) into the mailbox’s auto-forward setting. Gmail: Settings → Forwarding and POP/IMAP → Add a forwarding address; Gmail then sends a confirmation code, which arrives here as a ticket. Needs the hosting domain to be set up first; until then the box says so.'],
+        ['Forwarding (recommended)', 'any provider: Gmail, Google Workspace, Zoho, Outlook', 'copy the address shown under "Forward support emails to" (Copy button) into the mailbox’s auto-forward setting. Step by step for Gmail is just below.'],
         ['Gmail app password (IMAP)', 'a Gmail mailbox, today, no domain needed', 'in the mailbox’s Google Account: Security → 2-Step Verification on → App passwords → create "Support Desk". Then on the card: Other ways to connect an inbox → Gmail app password / Zoho / other (IMAP). IMAP imap.gmail.com 993, SMTP smtp.gmail.com 465, the full email as username, the app password → Test and connect.'],
         ['Zoho or other IMAP', 'Zoho Mail or any mailbox with IMAP/SMTP', 'same form. Zoho: imap.zoho.com 993 and smtp.zoho.com 465 with a Zoho app password. Others: ask the email provider for their IMAP/SMTP servers.'],
       ]),
       p('With an IMAP connection, new emails arrive within about a minute; with forwarding, within seconds. If the card shows a red sync error, reconnect the mailbox with a new app password.'),
+      h('h4', {}, 'Gmail forwarding, step by step'),
+      ol(['On the ', store, '’s card, click ', b('Copy'), ' next to "Forward support emails to".'],
+        ['Sign in to that Gmail (the support mailbox) → ⚙️ → ', b('See all settings'), ' → ', b('Forwarding and POP/IMAP'), ' → ', b('Add a forwarding address'), ' → paste → Next → Proceed → OK.'],
+        ['Gmail sends a confirmation email, which arrives in the desk as a ticket within seconds. Open it. It has two links: click the ', b('first'), ' one, under "To allow … please click the link below to confirm" (its address contains /vf-). The second link is the ', b('cancel'), ' link (it contains /uf-) and blocks forwarding.'],
+        ['The page should say the mailbox "may now forward mail". If it says "will not be allowed", the cancel link was used: remove the address in Gmail and start again from step 2.'],
+        ['Back in Gmail’s Forwarding and POP/IMAP, refresh the page, choose ', b('Forward a copy of incoming mail to'), ' the desk address, pick ', b('keep Gmail’s copy in the Inbox'), ', then ', b('Save Changes'), ' at the bottom.'],
+        ['Gmail now shows "You are forwarding your email to …" at the top. Test from a different email account: Gmail does not forward emails a mailbox sends to itself, nor emails that land in Spam.']),
+      p('Zoho, Outlook and others work the same way in their auto-forwarding settings: add the desk address, confirm it, switch forwarding on.'),
       h('h4', {}, '3. Set up replies (forwarding only)'),
       ol(['On the card: ', b('Set up replies'), '.'],
         ['Reply-from address = the store’s support email; username = same; ', b('App password'), ' = that mailbox’s app password; SMTP server and port (Gmail: smtp.gmail.com, 465; Zoho: smtp.zoho.com, 465).'],
         [b('Test and save'), '. Replies now go out from the ', store, '’s own address. Without this, replies stay inside the desk.']),
+      p('"Could not log in to that mail server": usually a wrong app password (create a new one, paste it without spaces). If every attempt takes about 15 seconds and then fails, the hosting plan is blocking email sending; ask whoever hosts the desk.'),
       isEcomHelp() ? h('div', {},
         h('h4', {}, '4. Connect Shopify (read-only)'),
         ol(['The store owner creates one app in Shopify: any store’s admin → Settings → Apps → Develop apps → ', b('Build apps using Dev Dashboard'), ' → Create app "Support Desk".'],
@@ -150,7 +221,9 @@ function sections() {
         ['ANTHROPIC_API_KEY', 'turns on Check policy, Draft with AI and the AI check before sending.'],
         ['INBOUND_DOMAIN + INBOUND_SECRET', 'turns on the forwarding addresses (needs a domain with Cloudflare Email Routing).'],
         ['GOOGLE_CLIENT_ID / SECRET', 'the "Sign in with Google" button.'],
+        ['RESET_2FA_EMAIL', 'emergency only: clears authenticator codes for that email at the next restart. Remove it after use.'],
       ]),
+      p('Sending replies through Gmail or Zoho (Set up replies) needs a hosting plan that allows outgoing email; on Railway that is the Pro plan.'),
     ] },
     { id: 'reports', title: 'Reports, Team and downloads', roles: ['admin', 'observer'], body: [
       p('Open ', b('Reports'), ' in the left menu. Pick the dates (Today, last 7/30/90 days, this month or custom) and, if you like, one ', store, '. Everything uses your own time zone.'),
@@ -189,6 +262,9 @@ function sections() {
         ['The admin is locked out of 2FA', 'in Railway, support-desk, Variables: add RESET_2FA_EMAIL = the admin’s email and deploy. Sign in with Google, scan the new QR code, then delete the variable'],
         ['Orders don\'t show for a customer', 'check the email matches their Shopify account; tell your lead if "Shopify not reachable" shows'],
         [`A ${store}'s emails stopped arriving`, `tell your admin which ${store} and since when`],
+        ['(Admins) Forwarding set up but nothing arrives', 'in Gmail → Forwarding and POP/IMAP check that "Forward a copy of incoming mail to" is selected and saved, and that the address is verified (not "Verify … Re-send email"). Test from another account, and check the email is not in Gmail Spam'],
+        ['A reply failed to send', 'try again in a minute. If it keeps failing, tell your admin: the store’s Reply settings (app password) may need renewing'],
+        ['A customer’s email looks short', 'the older emails they copied underneath are folded away: click ··· under the message'],
         ['Something looks out of date after an update', 'reload the page (Ctrl + Shift + R)'],
         ['Anything else', 'message your admin with a screenshot (no passwords or codes in it)'],
       ]),
@@ -202,7 +278,7 @@ export function renderHelp() {
   const blocks = mine.map((s) => ({ s, el: h('section', { class: 'help-sec', id: `help-${s.id}` }, h('h3', {}, s.title), ...s.body) }));
   const empty = h('p', { class: 'muted', hidden: true }, 'Nothing matches. Try another word, or ask your admin.');
   const toc = h('nav', { class: 'help-toc', 'aria-label': 'Help topics' }, blocks.map(({ s }) => h('a', { href: `#help-${s.id}`, onclick: (e) => { e.preventDefault(); document.getElementById(`help-${s.id}`)?.scrollIntoView({ behavior: 'smooth' }); } }, s.title)));
-  const search = h('input', { class: 'input', type: 'search', placeholder: 'Search help: refund, chargeback, 2FA, download…', 'aria-label': 'Search help', oninput: () => {
+  const search = h('input', { class: 'input', type: 'search', placeholder: 'Search help: folder, refund, forward, theme, chargeback, download…', 'aria-label': 'Search help', oninput: () => {
     const q = search.value.trim().toLowerCase();
     let shown = 0;
     for (const { s, el } of blocks) {

@@ -8,6 +8,14 @@ test('Help Center is in the menu, shows sections for the role, and search filter
   await expect(agent.getByRole('heading', { name: 'Help Center' })).toBeVisible();
   await expect(agent.getByRole('heading', { name: 'Answering a ticket' })).toBeVisible();
   await expect(agent.getByRole('heading', { name: 'Chargebacks' })).toHaveCount(0);
+  // quick "How do I…" guide, filtered by role
+  const howto = agent.locator('#help-howto');
+  await expect(howto.getByRole('heading', { name: 'How do I change…? (quick guide)' })).toBeVisible();
+  await expect(howto).toContainText('Move a ticket into a folder');
+  await expect(howto).toContainText('Change my theme');
+  await expect(howto).not.toContainText('Add or rename a folder');
+  await expect(agent.getByRole('heading', { name: 'Changing a ticket' })).toBeVisible();
+  await expect(agent.getByRole('heading', { name: 'My own settings' })).toBeVisible();
   await agent.getByLabel('Search help').fill('refund');
   await expect(agent.getByRole('heading', { name: 'Logging refunds' })).toBeVisible();
   await expect(agent.getByRole('heading', { name: 'First sign-in (5 minutes)' })).toBeHidden();
@@ -19,6 +27,9 @@ test('Help Center is in the menu, shows sections for the role, and search filter
   await admin.goto('/#help');
   await expect(admin.getByRole('heading', { name: 'Integrations: connecting stores, email and Shopify' })).toBeVisible();
   await expect(admin.getByRole('heading', { name: 'Settings admins can change' })).toBeVisible();
+  await expect(admin.locator('#help-howto')).toContainText('Add or rename a folder');
+  await expect(admin.locator('#help-integrations')).toContainText('Forward a copy of incoming mail to');
+  await expect(admin.locator('#help-integrations')).toContainText('cancel');
   await admin.getByLabel('Search help').fill('app password');
   await expect(admin.getByRole('heading', { name: 'Answering a ticket' })).toBeHidden();
   await expect(admin.getByRole('heading', { name: 'Integrations: connecting stores, email and Shopify' })).toBeVisible();
@@ -33,4 +44,6 @@ test('Help Center is in the menu, shows sections for the role, and search filter
   await cb.goto('/#help');
   await expect(cb.getByRole('heading', { name: 'Chargebacks' })).toBeVisible();
   await expect(cb.getByRole('heading', { name: 'Answering a ticket' })).toHaveCount(0);
+  await expect(cb.locator('#help-howto')).toContainText('Update a chargeback case');
+  await expect(cb.locator('#help-howto')).not.toContainText('Move a ticket into a folder');
 });
