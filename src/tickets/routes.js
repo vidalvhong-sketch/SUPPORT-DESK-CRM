@@ -40,6 +40,13 @@ export function ticketRoutes({ pool, mail, env = {} }) {
       set('assignee_id', b.assigneeId);
     }
     if (b.tags !== undefined) set('tags', normalizeTags(b.tags));
+    if (b.folderId !== undefined) {
+      if (b.folderId !== null) {
+        const f = await pool.query('select 1 from folders where id=$1 and client_id=$2', [Number(b.folderId), req.user.client_id]);
+        if (!f.rowCount) return res.status(400).json({ error: 'invalid', field: 'folderId' });
+      }
+      set('folder_id', b.folderId === null ? null : Number(b.folderId));
+    }
     if (sets.length) await pool.query(`update tickets set ${sets.join(', ')}, updated_at=now() where id=$1`, vals);
     res.json((await getTicket(pool, req.user, id)).ticket);
   });

@@ -23,7 +23,8 @@ async function setup() {
   await q("update tickets set status='closed' where id=$1", [B]);
   await q("update tickets set closed_at='2026-11-20T10:00:00Z' where id=$1", [B]);
   await q("insert into csat_surveys (ticket_id, token, status, rating, answered_at) values ($1, 'tok', 'answered', 4, now())", [B]);
-  return { ...ctx, agent, A, B, C };
+  const N = Object.fromEntries((await q('select id, number from tickets')).rows.map((r) => [r.id, r.number])); // the download shows ticket numbers
+  return { ...ctx, agent, A, B, C, N };
 }
 const url = (p) => '/api/tickets/export.csv?' + new URLSearchParams({ view: 'all', ...p });
 
@@ -34,7 +35,7 @@ test('export has spreadsheet-friendly columns, a BOM for Excel, and a dated file
   assert.ok(res.text.startsWith(BOM));
   assert.match(res.headers['content-disposition'], /filename="tickets_2026-11-01_to_2026-11-30\.csv"/);
   const [head] = rowsOf(res.text);
-  assert.equal(head, '"Ticket","Store","Channel","Status","Priority","Assignee","Tags","Customer","Email","Subject","Created","Last activity","Closed","Customer messages","Agent replies","First response (min)","Satisfaction"');
+  assert.equal(head, '"Ticket #","Store","Channel","Status","Priority","Assignee","Tags","Customer","Email","Subject","Created","Last activity","Closed","Customer messages","Agent replies","First response (min)","Satisfaction"');
   await close();
 });
 
@@ -49,21 +50,21 @@ test('created-date range follows the viewer time zone', async () => {
 });
 
 test('counts, first response and satisfaction are filled in', async () => {
-  const { agent, A, B, close } = await setup();
+  const { agent, A, B, N, close } = await setup();
   const lines = rowsOf((await agent.get(url({ from: '2026-11-01', to: '2026-11-30', tz: 'UTC' }))).text);
-  const a = lines.find((l) => l.startsWith(`"${A}",`));
+  const a = lines.find((l) => l.startsWith(`"${N[A]}",`));
   assert.match(a, /"Late night order","2026-11-10 20:00","2026-11-10 20:00","","2","1","150",""$/);
-  const b = lines.find((l) => l.startsWith(`"${B}",`));
+  const b = lines.find((l) => l.startsWith(`"${N[B]}",`));
   assert.match(b, /"Phone refund","2026-11-05 09:00","2026-11-05 09:00","2026-11-20 10:00","0","0","","4"$/);
   assert.equal(lines.length, 3, 'the October ticket is outside the range');
   await close();
 });
 
 test('the range can apply to closed date or last activity instead', async () => {
-  const { agent, B, close } = await setup();
+  const { agent, B, N, close } = await setup();
   const closed = rowsOf((await agent.get(url({ from: '2026-11-20', to: '2026-11-20', tz: 'UTC', dateField: 'closed' }))).text);
   assert.equal(closed.length, 2);
-  assert.ok(closed[1].startsWith(`"${B}",`));
+  assert.ok(closed[1].startsWith(`"${N[B]}",`));
   const act = rowsOf((await agent.get(url({ from: '2026-10-01', to: '2026-10-31', tz: 'UTC', dateField: 'activity' }))).text);
   assert.equal(act.length, 2);
   assert.match(act[1], /October question/);

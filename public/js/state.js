@@ -1,6 +1,6 @@
 export const S = {
-  me: null, config: null, branding: null, stores: [], agents: [],
-  view: 'open', storeId: '', channel: '', q: '', page: 1, selId: null, counts: {},
+  me: null, config: null, branding: null, stores: [], agents: [], folders: [],
+  view: 'open', folder: null, storeId: '', channel: '', q: '', page: 1, selId: null, counts: {},
 };
 let tt;
 export function toast(msg) {

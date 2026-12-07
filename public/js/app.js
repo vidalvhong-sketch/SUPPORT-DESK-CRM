@@ -25,9 +25,13 @@ export function renderNav() {
   const nav = document.getElementById('nav');
   const hash = location.hash || '#queue';
   const inQueue = !hash.startsWith('#settings') && !hash.startsWith('#integrations') && !hash.startsWith('#reports') && !hash.startsWith('#chargebacks') && !hash.startsWith('#help') && !hash.startsWith('#team');
-  const go = (v) => () => { S.view = v; S.page = 1; S.selId = null; location.hash = '#queue'; renderQueue(); renderNav(); };
+  const go = (v) => () => { S.view = v; S.folder = null; S.page = 1; S.selId = null; location.hash = '#queue'; renderQueue(); renderNav(); };
   mount(nav,
-    VIEWS.map(([k, l]) => h('button', { class: 'nv' + (inQueue && S.view === k ? ' on' : ''), type: 'button', onclick: go(k) }, h('i', { class: 'vdot v-' + k }), h('span', {}, l), h('b', {}, S.counts[k] ?? ''))),
+    VIEWS.map(([k, l]) => h('button', { class: 'nv' + (inQueue && !S.folder && S.view === k ? ' on' : ''), type: 'button', onclick: go(k) }, h('i', { class: 'vdot v-' + k }), h('span', {}, l), h('b', {}, S.counts[k] ?? ''))),
+    S.folders.length ? h('div', { class: 'nh' }, 'Folders') : null,
+    S.folders.map((f) => h('button', { class: 'nv' + (inQueue && S.folder === f.id ? ' on' : ''), type: 'button',
+      onclick: () => { S.folder = f.id; S.page = 1; S.selId = null; location.hash = '#queue'; renderQueue(); renderNav(); } },
+      h('i', { class: 'vdot fdot', 'data-color': f.color }), h('span', {}, f.name), h('b', {}, S.counts.folders?.[f.id] ?? ''))),
     h('div', { class: 'nh' }, T().one),
     h('select', { class: 'input', 'aria-label': `${T().one} filter`, onchange: (e) => { S.storeId = e.target.value; S.page = 1; refreshCounts(); renderQueue(); } },
       h('option', { value: '' }, T().all), S.stores.map((s) => h('option', { value: s.id, selected: String(s.id) === String(S.storeId) }, s.name))),
@@ -42,6 +46,7 @@ export function renderNav() {
     S.me.role === 'admin' ? h('a', { class: 'nv' + (hash.startsWith('#integrations') ? ' on' : ''), href: '#integrations' }, h('span', {}, 'Integrations')) : null,
     h('a', { class: 'nv' + (hash.startsWith('#help') ? ' on' : ''), href: '#help' }, h('span', {}, 'Help Center')),
   );
+  nav.querySelectorAll('.fdot').forEach((d) => { d.style.background = d.dataset.color; });
 }
 
 function route() {
@@ -65,6 +70,7 @@ export async function reloadBasics() {
   applyBranding(S.branding);
   S.stores = (await api('GET', '/api/stores')).stores;
   S.agents = (await api('GET', '/api/agents')).agents;
+  S.folders = (await api('GET', '/api/folders')).folders;
 }
 
 async function boot() {

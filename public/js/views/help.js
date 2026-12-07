@@ -26,6 +26,7 @@ function sections() {
     ] },
     { id: 'around', title: 'Finding your way around', roles: ALL, body: [
       p('The screen has three parts: the menu on the left, the ticket list in the middle, and the open ticket on the right.'),
+      p('Every ticket has its own number, like #1042, shown in the list and at the top of the ticket. Type the number (with or without #) in the search box to find it; use it when you talk about a ticket with your team or the customer.'),
       p('Colours help you scan: the dot before each name is the status (blue = open, amber = pending, green = closed). Channels have their own colour (email teal, calls violet, chat pink, SMS orange), and each tag keeps the same colour everywhere. Your replies show in a dark bubble, customer messages in white, internal notes in yellow.'),
       table(['Where', 'What it\'s for'], [
         ['Open', 'every ticket waiting for an answer'],
@@ -33,6 +34,7 @@ function sections() {
         ['Unassigned', 'new tickets nobody has taken yet'],
         ['Pending', 'you replied and are waiting for the customer'],
         ['Closed', 'finished; a customer reply reopens it automatically'],
+        ['Folders (Escalation, Urgent, Spam…)', 'tickets moved into that folder. To move one, open the ticket and pick a Folder in the Ticket panel; pick "No folder" to take it out. Spam tickets disappear from Open and the other lists and show only in Spam. The number is how many in the folder are not closed'],
         [`${T().one} / Channel filters`, `show one ${store}, or only email, calls, chats or SMS`],
         ['Search box', 'name, email, subject or words from a message'],
         ['Right side of a ticket', 'status, priority, assignee, tags; Reply Desk; refunds; chargeback; the customer\'s Shopify orders and tracking'],
@@ -45,7 +47,7 @@ function sections() {
         [b('Click Check policy'), ' (Reply Desk) when the request touches refunds, returns, shipping or cancellations. It tells you which policy applies and what to do, using the real order dates.'],
         [b('Write the reply.'), ' Start from ', b('Insert macro…'), ' for common answers, or ', b('Draft with AI'), ' for a first draft. Always read and edit an AI draft before sending.'],
         [b('Attach files'), ' if needed: up to 5 files, 10 MB each (return labels, instructions).'],
-        [b('Tick "and close"'), ' if this fully solves it, then click ', b('Send'), '.'],
+        ['Click ', b('Send'), ' (the ticket waits for the customer as Pending), or ', b('Send & Close'), ' if this fully solves it. Notes and logged calls/chats have the same two buttons.'],
         [b('AI check:'), ' for a few seconds the button says "Checking reply…". If it passes, the reply goes out. If a yellow box appears, fix what it lists with ', b('Edit my reply'), '; use ', b('Send anyway'), ' only when you are sure. Sending anyway is recorded.']),
       p(b('Reply via'), ' (the coloured button above the reply box) shows where your message goes; the line next to it shows who receives it. Click it to switch:'),
       table(['Choice', 'What happens'], [
@@ -73,7 +75,7 @@ function sections() {
         [b('👀 and ✍️ badges'), ' in the list and the yellow strip on a ticket show who else has it open or is typing. If a teammate is typing, pick another ticket.'],
         [b('"Already replied" warning:'), ' if a teammate answered while you were writing, your reply is held back. Click ', b('Show their reply'), ' (your text is kept), then send only if you are adding something new.'],
         [b('🔔 New activity:'), ' if the customer or a teammate adds something while you are writing, a bar appears at the top of the ticket. Click it to see the update; your draft stays.'],
-        [b('Status:'), ' replying moves a ticket to ', b('Pending'), '; a customer reply moves it back to ', b('Open'), '; tick "and close" only when nothing is left to do.'],
+        [b('Status:'), ' replying moves a ticket to ', b('Pending'), '; a customer reply moves it back to ', b('Open'), '; use Send & Close only when nothing is left to do.'],
         [b('Priority and tags:'), ' mark urgent cases (chargebacks, angry repeat contacts) as ', b('Urgent'), ', and use the agreed tags so reports stay clean.'],
         [b('Your status:'), ' top right, next to your name. Set ', b('Break'), ', ', b('Meeting'), ', ', b('Unavailable'), ' or ', b('Back office'), ' when you step away from tickets, and back to ', b('Online'), ' when you return. Admins see everyone\u2019s status and time in each status; closing the desk shows you as Offline.']),
     ] },
@@ -135,6 +137,7 @@ function sections() {
         ['Satisfaction surveys', 'Company branding', 'tick "Email customers a 1–5 satisfaction survey" and choose when (right away, 1 hour, 4 hours, 1 day after closing). Only sent in live mode, for email tickets.'],
         ['People and access', 'People', 'type an email (+ name), pick Agent, Admin, Chargeback team or View only, click Add person. Change someone’s role with the dropdown in their row; "Approved · remove" blocks them from signing in (click again to let them back). The 2FA column shows who finished setup.'],
         [`${T().one} policies`, `${T().one} policies`, `choose a ${store}, fill in each section (Refunds, Returns, Shipping…), Add section for anything else, then Save policies. The policy check and the AI check only know what is written here, so keep it exact (days, conditions, exceptions).`],
+        ['Folders', 'Folders', 'add a folder with a name and colour; tick "hide its tickets from the inbox" for folders like Spam. Rename or recolour a folder in its row; Delete (click twice) removes the folder and puts its tickets back in the inbox.'],
         ['Macros', 'Macros', `saved replies agents insert with "Insert macro…". Give a name and the text, optionally limit it to one ${store}, then Add macro.`],
         ['Theme, text size, notifications', 'My display', 'per person: Light, Dark or Coffee; Small, Normal or Large text; desktop notifications on or off. Everyone can change their own.'],
       ]),

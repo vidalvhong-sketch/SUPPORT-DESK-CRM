@@ -23,7 +23,7 @@ async function setup() {
 test('views filter correctly', async () => {
   const { agent, close } = await setup();
   const counts = await agent.get('/api/tickets/counts');
-  assert.deepEqual(counts.body, { open: 2, mine: 1, unassigned: 1, pending: 0, closed: 1, all: 3 });
+  assert.deepEqual(counts.body, { open: 2, mine: 1, unassigned: 1, pending: 0, closed: 1, all: 3, folders: {} });
   const mine = await agent.get('/api/tickets?view=mine');
   assert.deepEqual(mine.body.tickets.map((t) => t.subject), ['Mine open']);
   assert.equal(mine.body.total, 1);
@@ -87,7 +87,7 @@ test('csv quotes commas and quotes', async () => {
   assert.equal(res.status, 200);
   assert.match(res.headers['content-type'], /text\/csv/);
   const lines = res.text.replace('\uFEFF', '').trim().split('\n');
-  assert.match(lines[0], /^"Ticket","Store","Channel",/);
+  assert.match(lines[0], /^"Ticket #","Store","Channel",/);
   assert.ok(lines.some((l) => l.includes('"Quote, ""Q"""')));
   assert.equal(lines.length, 4);
   await close();

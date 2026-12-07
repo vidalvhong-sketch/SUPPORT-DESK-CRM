@@ -340,3 +340,12 @@ td.low { color: #b91c1c; font-weight: 600; }
 .composer[data-mode=chat] { border-top-color: #DD2590; } .composer[data-mode=sms] { border-top-color: #EF6820; } .composer[data-mode=call] { border-top-color: #7A5AF8; }
 .pill.fwd { --c: #2F6FED; text-transform: none; }
 .msg.out .pill { background: rgba(255,255,255,.16); color: var(--out-ink); }
+
+/* folders */
+.badge.folder { background: color-mix(in srgb, var(--c, var(--mut)) 16%, transparent); color: var(--c, var(--mut)); font-weight: 600; }
+:root[data-theme=dark] .badge.folder { background: color-mix(in srgb, var(--c, var(--mut)) 28%, transparent); color: #fff; }
+.tnum { font: 600 .75rem/1 ui-monospace, Menlo, Consolas, monospace; color: var(--mut); background: var(--panel); padding: 3px 6px; border-radius: 5px; vertical-align: middle; }
+.conv-head h2 .tnum { font-size: .85rem; }
+.tk .tr { display: flex; gap: 6px; align-items: center; }
+.send-row { display: inline-flex; gap: 8px; }
+.btn.send-close { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); color: var(--accent); font-weight: 600; }
