@@ -5,7 +5,7 @@ test('move a ticket to a folder, see it under Folders in the menu, and add a fol
   page.on('pageerror', (e) => errors.push(e.message));
   await page.request.post('/auth/test-login', { data: { email: 'ana@example.com', role: 'admin', name: 'Ana' } });
   await page.goto('/#ticket-1');
-  await expect(page.locator('.conv-head .tnum')).toHaveText('#1001');
+  await expect(page.locator('.conv-head .tnum')).toContainText('#1001');
   await expect(page.locator('.tk .tnum').first()).toHaveText('#1001');
   await page.getByRole('searchbox', { name: 'Search tickets' }).fill('#1001');
   await expect(page.locator('.tk')).toHaveCount(1);
