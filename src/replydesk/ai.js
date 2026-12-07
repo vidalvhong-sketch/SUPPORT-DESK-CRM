@@ -4,8 +4,8 @@ import { factsBlock } from './facts.js';
 export function realAi({ apiKey, model }) {
   const client = new Anthropic({ apiKey });
   return {
-    async complete({ system, prompt, json }) {
-      const msg = await client.messages.create({ model, max_tokens: json ? 600 : 1000, system, messages: [{ role: 'user', content: prompt }] });
+    async complete({ system, prompt, json, maxTokens }) {
+      const msg = await client.messages.create({ model, max_tokens: maxTokens || (json ? 600 : 1000), system, messages: [{ role: 'user', content: prompt }] });
       return msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
     },
   };

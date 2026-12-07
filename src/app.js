@@ -26,6 +26,7 @@ import { ticketRoutes } from './tickets/routes.js';
 import { presenceRoutes, newerTeammateReply } from './tickets/presence.js';
 import { macroRoutes } from './macros.js';
 import { replyDeskRoutes } from './replydesk/routes.js';
+import { replyDeskPageRoutes } from './replydesk/desk.js';
 import { realAi } from './replydesk/ai.js';
 import { readOnlyGuard, loadUser, requireUser, writersOnly } from './auth/middleware.js';
 
@@ -136,6 +137,7 @@ export function createApp(deps) {
   api.use(refundRoutes({ pool }));
   api.use(macroRoutes({ pool }));
   const ai = deps.ai || realAi({ apiKey: env.ANTHROPIC_API_KEY, model: env.ANTHROPIC_MODEL || 'claude-sonnet-5-5' });
+  api.use(replyDeskPageRoutes({ pool, ai, aiReady: !!deps.ai || !!env.ANTHROPIC_API_KEY, shopifyFetch: deps.shopifyFetch || fetch, now: deps.now }));
   api.use(replyDeskRoutes({ pool, ai, shopifyFetch: deps.shopifyFetch || fetch, now: deps.now }));
   api.use(storeRoutes({ pool, shopifyFetch: deps.shopifyFetch || fetch, env }));
   app.locals.api = api;

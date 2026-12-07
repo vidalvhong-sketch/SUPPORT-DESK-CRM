@@ -39,6 +39,7 @@ export function renderNav() {
     h('select', { class: 'input', 'aria-label': 'Channel filter', onchange: (e) => { S.channel = e.target.value; S.page = 1; refreshCounts(); renderQueue(); } },
       CHANNELS.map(([k, l]) => h('option', { value: k, selected: k === S.channel }, l))),
     h('div', { class: 'nh' }, 'Workspace'),
+    ['admin', 'agent'].includes(S.me.role) ? h('a', { class: 'nv', href: '/reply-desk.html', target: '_blank', rel: 'noopener' }, h('span', {}, '✨ Reply Desk ↗')) : null,
     ['admin', 'observer', 'chargeback'].includes(S.me.role) ? h('a', { class: 'nv' + (hash.startsWith('#chargebacks') ? ' on' : ''), href: '#chargebacks' }, h('span', {}, 'Chargebacks')) : null,
     ['admin', 'observer'].includes(S.me.role) ? h('a', { class: 'nv' + (hash.startsWith('#reports') ? ' on' : ''), href: '#reports' }, h('span', {}, 'Reports')) : null,
     ['admin', 'observer'].includes(S.me.role) ? h('a', { class: 'nv' + (hash.startsWith('#team') ? ' on' : ''), href: '#team' }, h('span', {}, 'Team')) : null,
