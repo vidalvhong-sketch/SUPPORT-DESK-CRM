@@ -35,10 +35,10 @@ export function exportHandler({ pool }) {
     const { rows } = await pool.query(`select t.id, s.name store, t.channel, t.status, t.priority, u.name assignee, t.tags,
         c.name customer, c.email, t.subject, ${fmt('t.created_at')} created, ${fmt('t.last_message_at')} activity, ${fmt('t.closed_at')} closed,
         (select count(*) from messages m where m.ticket_id=t.id and m.direction='in')::int "customerMessages",
-        (select count(*) from messages m where m.ticket_id=t.id and m.direction='out')::int "agentReplies",
+        (select count(*) from messages m where m.ticket_id=t.id and m.direction='out' and m.kind='message')::int "agentReplies",
         (select round(extract(epoch from (o.created_at - i.first_in)) / 60)::int from
           (select min(m.created_at) first_in from messages m where m.ticket_id=t.id and m.direction='in') i
-          join lateral (select m.created_at from messages m where m.ticket_id=t.id and m.direction='out' and m.created_at >= i.first_in order by m.created_at, m.id limit 1) o on true) "firstResponseMin",
+          join lateral (select m.created_at from messages m where m.ticket_id=t.id and m.direction='out' and m.kind='message' and m.created_at >= i.first_in order by m.created_at, m.id limit 1) o on true) "firstResponseMin",
         (select s2.rating from csat_surveys s2 where s2.ticket_id=t.id) rating
       from tickets t left join customers c on c.id=t.customer_id left join stores s on s.id=t.store_id left join users u on u.id=t.assignee_id
       where ${where}${range} order by t.created_at desc, t.id desc limit ${MAX_ROWS}`, vals);

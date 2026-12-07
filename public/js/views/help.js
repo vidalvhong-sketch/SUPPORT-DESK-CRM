@@ -47,7 +47,13 @@ function sections() {
         [b('Attach files'), ' if needed: up to 5 files, 10 MB each (return labels, instructions).'],
         [b('Tick "and close"'), ' if this fully solves it, then click ', b('Send'), '.'],
         [b('AI check:'), ' for a few seconds the button says "Checking reply…". If it passes, the reply goes out. If a yellow box appears, fix what it lists with ', b('Edit my reply'), '; use ', b('Send anyway'), ' only when you are sure. Sending anyway is recorded.']),
-      p(b('Internal note'), ' (tab above the reply box) is for your team only; customers never see notes. Use it for warehouse updates, approvals and hand-overs.'),
+      p(b('Reply via'), ' (the coloured button above the reply box) shows where your message goes; the line next to it shows who receives it. Click it to switch:'),
+      table(['Choice', 'What happens'], [
+        ['✉️ Email', 'sends the reply to the customer from the store’s support email'],
+        ['💬 Chat, 📱 Text (SMS), 📞 Call', 'saves what you said on the ticket, marked with that channel. Live chat and SMS sending are not connected yet, so reply in your chat or phone app too. Tick "this is the customer’s message" to log what the customer said'],
+        ['📝 Internal note', 'your team only; customers never see notes. Use it for warehouse updates, approvals and hand-overs'],
+        ['↪️ Forward', 'type an email address (warehouse, supplier, manager) and an optional note; the whole conversation is sent there from the store’s email. The ticket keeps its status'],
+      ]),
       p('Customer photos show as thumbnails in the message; click to enlarge. Files over 15 MB (usually videos) show as "too large to import": ask the customer for a shorter clip or a photo.'),
     ] },
     { id: 'refunds', title: 'Logging refunds', roles: TEAM, body: [
@@ -58,7 +64,7 @@ function sections() {
       ol(['Click ', b('New ticket'), ' above the ticket list.'],
         [b('Email:'), ` pick the ${store}, the customer's name and email, a subject and your message, then `, b('Send email'), `. It goes out from the ${store}'s support address with its signature, and the customer's reply comes back into the same ticket.`],
         [b('Call, Chat or SMS:'), ' choose the channel and direction, the customer\'s name and phone or email, a short subject, and what was said. Nothing is sent; it records the conversation.'],
-        ['On an existing call/chat ticket, use ', b('Log customer message'), ' or ', b('Log our reply'), ' to add the next part.']),
+        ['On an existing call/chat ticket, pick ', b('Chat'), ', ', b('Text (SMS)'), ' or ', b('Call'), ' under ', b('Reply via'), ' to add the next part.']),
       p('Use the customer\'s email when you have it: their Shopify orders then show beside the ticket.'),
     ] },
     { id: 'team', title: 'Working as a team', roles: TEAM, body: [

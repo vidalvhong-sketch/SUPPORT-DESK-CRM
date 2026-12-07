@@ -25,11 +25,13 @@ export async function renderTicket(area, id, onChange) {
   banner = presenceBanner;
   const isEmail = t.channel === 'email';
   const items = [
-    ...d.messages.map((m) => ({ kind: m.direction, at: m.createdAt, who: m.direction === 'in' ? (t.customer.name || m.from || 'Customer') : (m.sentBy || m.from || 'Agent'), body: m.body, mode: m.mode, attachments: m.attachments || [] })),
+    ...d.messages.map((m) => ({ kind: m.direction, at: m.createdAt, who: m.direction === 'in' ? (t.customer.name || m.from || 'Customer') : (m.sentBy || m.from || 'Agent'), body: m.body, mode: m.mode, channel: m.channel, fwd: m.kind === 'forward' ? m.to : null, attachments: m.attachments || [] })),
     ...d.notes.map((n) => ({ kind: 'note', at: n.createdAt, who: n.author.name || 'Agent', body: n.body })),
   ].sort((a, b) => new Date(a.at) - new Date(b.at));
-  const timeline = h('div', { class: 'timeline' }, items.length ? items.map((m) => h('article', { class: 'msg ' + m.kind },
-    h('header', {}, h('b', {}, m.who), m.kind === 'note' ? h('span', {}, 'internal note') : null, m.mode === 'draft' ? h('span', { class: 'badge draft' }, 'saved as draft') : null, h('span', {}, when(m.at))),
+  const CH = { email: 'Email', chat: 'Chat', sms: 'Text', call: 'Call' };
+  const timeline = h('div', { class: 'timeline' }, items.length ? items.map((m) => h('article', { class: 'msg ' + m.kind + (m.fwd ? ' fwd' : '') },
+    h('header', {}, h('b', {}, m.who), m.kind === 'note' ? h('span', {}, 'internal note') : null,
+      m.fwd ? h('span', { class: 'pill fwd' }, `↪ Forwarded to ${m.fwd}`) : m.channel ? h('span', { class: 'pill ch-' + m.channel }, CH[m.channel]) : null, m.mode === 'draft' ? h('span', { class: 'badge draft' }, 'saved as draft') : null, h('span', {}, when(m.at))),
     h('div', { class: 'tx' }, m.body), attachmentList(m.attachments))) : h('div', { class: 'empty' }, 'No messages yet.'));
 
   const conv = h('div', { class: 'conv' },
@@ -44,8 +46,14 @@ export async function renderTicket(area, id, onChange) {
 }
 
 function composer(t, isEmail, onChange, id, lastSeen, onType) {
-  const modes = isEmail ? [['reply', 'Reply'], ['note', 'Internal note']] : [['out', 'Log our reply'], ['in', 'Log customer message'], ['note', 'Internal note']];
-  let mode = modes[0][0];
+  // Where this reply goes. Email really sends; chat, text and call are logged on the ticket (live chat/SMS sending is not connected yet).
+  const realEmail = !!t.customer.email && !t.customer.email.endsWith('@phone.local');
+  const MODES = [
+    ['email', '✉️', 'Email', realEmail], ['chat', '💬', 'Chat', true], ['sms', '📱', 'Text (SMS)', true],
+    ['call', '📞', 'Call', true], ['note', '📝', 'Internal note', true], ['forward', '↪️', 'Forward', true],
+  ].filter((m) => m[3]);
+  let mode = MODES.some((m) => m[0] === t.channel) ? t.channel : MODES[0][0];
+  const isLog = () => ['chat', 'sms', 'call'].includes(mode);
   const ta = h('textarea', { class: 'input', 'aria-label': 'Message', oninput: () => { drafts.set(id, ta.value); onType(); } });
   ta.value = drafts.get(id) || '';
   const clash = h('div', { class: 'clash', hidden: true, role: 'alert' });
@@ -75,9 +83,21 @@ function composer(t, isEmail, onChange, id, lastSeen, onType) {
     try { ta.value = (await api('POST', `/api/tickets/${id}/draft`)).text; } catch (x) { toast('AI draft failed. Try again.'); }
     ai.disabled = false; ai.textContent = 'Draft with AI';
   } }, 'Draft with AI');
-  const sendLabel = () => (mode === 'note' ? 'Add note' : mode === 'reply' ? (S.config.sendMode === 'draft' ? 'Save as draft' : 'Send') : 'Add to ticket');
+  const draft = () => S.config.sendMode === 'draft';
+  const fromCustomer = h('input', { type: 'checkbox', onchange: () => { send.textContent = sendLabel(); } });
+  const LOG = { chat: 'chat', sms: 'text', call: 'call' };
+  const sendLabel = () => (mode === 'note' ? 'Add note'
+    : mode === 'email' ? (draft() ? 'Save as draft' : 'Send')
+      : mode === 'forward' ? (draft() ? 'Save forward as draft' : 'Forward')
+        : fromCustomer.checked ? `Log customer ${LOG[mode]}` : `Log ${LOG[mode]}`);
+  const fwdTo = h('input', { class: 'input', type: 'email', placeholder: 'name@example.com', 'aria-label': 'Forward to' });
   const send = h('button', { class: 'btn primary', type: 'submit' }, sendLabel());
-  const tabs = h('div', { class: 'tabs', role: 'tablist' });
+  const viaBtn = h('button', { class: 'via', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
+  const menu = h('div', { class: 'via-menu', role: 'menu', hidden: true });
+  const toLine = h('div', { class: 'to' });
+  const closeMenu = () => { menu.hidden = true; viaBtn.setAttribute('aria-expanded', 'false'); };
+  viaBtn.onclick = () => { menu.hidden = !menu.hidden; viaBtn.setAttribute('aria-expanded', String(!menu.hidden)); };
+  const tabs = h('div', { class: 'via-row' }, h('div', { class: 'via-wrap' }, viaBtn, menu), toLine);
   let force = false;
   let qaOverride = false;
   // After-reply QA: the AI reviews the reply against the policies and order before it goes out.
@@ -126,17 +146,23 @@ function composer(t, isEmail, onChange, id, lastSeen, onType) {
   const box = h('form', { class: 'composer', onsubmit: async (e) => {
     e.preventDefault();
     const text = ta.value.trim();
-    if (!text) return toast('Write something first.');
+    if (!text && mode !== 'forward') return toast('Write something first.');
     send.disabled = true;
     try {
       if (mode === 'note') await api('POST', `/api/tickets/${id}/notes`, { body: text });
-      else if (mode === 'reply') {
+      else if (mode === 'forward') {
+        if (!fwdTo.value.trim()) { send.disabled = false; fwdTo.focus(); return toast('Type the email address to forward to.'); }
+        const r = await api('POST', `/api/tickets/${id}/forward`, { to: fwdTo.value.trim(), body: text });
+        toast(r.mode === 'draft' ? 'Forward saved as a draft (test mode).' : `Forwarded to ${fwdTo.value.trim()}.`);
+        fwdTo.value = '';
+      } else if (mode === 'email') {
         const r = await sendReplyChecked(force);
         if (!r) { send.disabled = false; return; }
         files = []; drawFiles(); clash.hidden = true; qaBox.hidden = true; qaDone = null;
         toast(r.mode === 'draft' ? 'Saved as a draft (test mode).' : 'Reply sent.');
       } else {
-        await api('POST', `/api/tickets/${id}/log`, { text, direction: mode });
+        await api('POST', `/api/tickets/${id}/log`, { text, direction: fromCustomer.checked ? 'in' : 'out', channel: mode });
+        fromCustomer.checked = false;
         if (close.checked) await api('PATCH', `/api/tickets/${id}`, { status: 'closed' });
       }
       ta.value = ''; drafts.delete(id);
@@ -144,13 +170,28 @@ function composer(t, isEmail, onChange, id, lastSeen, onType) {
     } catch (x) { toast(errText(x)); }
     send.disabled = false;
   } });
+  const customer = t.customer.name || t.customer.email || 'the customer';
   const drawTabs = () => {
-    mount(tabs, modes.map(([k, l]) => h('button', { class: 'tab' + (k === mode ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': k === mode ? 'true' : 'false', onclick: () => { mode = k; drawTabs(); } }, l)));
+    const [, icon, label] = MODES.find((m) => m[0] === mode);
+    mount(viaBtn, h('span', { class: 'sr' }, 'Reply via '), icon, ' ', label, ' ▾');
+    viaBtn.className = 'via m-' + mode;
+    mount(menu, MODES.map(([k, ic, l]) => h('button', { class: 'via-item m-' + k, type: 'button', role: 'menuitemradio', 'aria-checked': String(k === mode), onclick: () => { mode = k; closeMenu(); drawTabs(); ta.focus(); } }, h('span', { 'aria-hidden': 'true' }, ic), l)));
+    const contact = realEmail ? t.customer.email : (t.customer.email || '').replace('@phone.local', '');
+    mount(toLine,
+      mode === 'email' ? [h('b', {}, 'To: '), `${t.customer.name ? t.customer.name + ' ' : ''}<${t.customer.email}>`]
+        : mode === 'note' ? h('span', { class: 'muted' }, 'Only your team sees this. The customer does not.')
+          : mode === 'forward' ? [h('b', {}, 'To: '), fwdTo, h('span', { class: 'muted' }, 'Sends this whole conversation from the store’s email.')]
+            : [h('b', {}, `${label} with: `), `${customer}${contact && contact !== customer ? ' · ' + contact : ''}`,
+              h('label', { class: 'row muted' }, fromCustomer, 'this is the customer’s message'),
+              h('span', { class: 'muted hint' }, `Saved on the ticket. Reply in your ${LOG[mode]} app.`)]);
     box.classList.toggle('note', mode === 'note');
-    attach.hidden = mode !== 'reply';
-    fileList.hidden = mode !== 'reply';
+    box.dataset.mode = mode;
+    attach.hidden = mode !== 'email';
+    fileList.hidden = mode !== 'email';
+    close.parentElement && (close.parentElement.hidden = mode === 'forward');
     send.textContent = sendLabel();
   };
+  document.addEventListener('click', (e) => { if (!box.contains(e.target)) closeMenu(); });
   mount(box, clash, qaBox, tabs, ta, fileList, picker, h('div', { class: 'row' }, macroSel, ai, attach, h('span', { class: 'spacer' }), h('label', { class: 'row' }, close, 'and close'), send));
   drawTabs();
   return box;

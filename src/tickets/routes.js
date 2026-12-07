@@ -59,7 +59,9 @@ export function ticketRoutes({ pool, mail, env = {} }) {
     const t = (await pool.query("select id from tickets where id=$1 and client_id=$2", [req.params.id, req.user.client_id])).rows[0];
     if (!t) return res.status(404).json({ error: 'not_found' });
     const dir = req.body?.direction === 'out' ? 'out' : 'in';
-    const { rows } = await pool.query("insert into messages (client_id, ticket_id, direction, body_text, sent_by, mode) values ($1,$2,$3,$4,$5,'logged') returning id", [req.user.client_id, t.id, dir, text.slice(0, 100000), req.user.id]);
+    const channel = req.body?.channel ?? null;
+    if (channel !== null && !['chat', 'sms', 'call', 'email'].includes(channel)) return res.status(400).json({ error: 'invalid', field: 'channel' });
+    const { rows } = await pool.query("insert into messages (client_id, ticket_id, direction, body_text, sent_by, mode, channel) values ($1,$2,$3,$4,$5,'logged',$6) returning id", [req.user.client_id, t.id, dir, text.slice(0, 100000), req.user.id, channel]);
     await pool.query("update tickets set last_message_at=now(), updated_at=now(), status=case when $2='in' then 'open' else status end where id=$1", [t.id, dir]);
     res.status(201).json({ id: rows[0].id });
   });
