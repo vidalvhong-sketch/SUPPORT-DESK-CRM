@@ -53,3 +53,8 @@ export function createEventHub({ pool, heartbeatMs = 25000 }) {
     stop,
   };
 }
+
+// Sends one event to the browsers of a client (same channel the database triggers use).
+export async function notify(pool, clientId, event) {
+  await pool.query("select pg_notify('desk_events', $1)", [JSON.stringify({ clientId, ...event })]);
+}

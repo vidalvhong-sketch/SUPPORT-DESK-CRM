@@ -1,7 +1,7 @@
 import { api } from './api.js';
 import { h, mount } from './dom.js';
 import { applyPrefs, applyBranding } from './prefs.js';
-import { S, T } from './state.js';
+import { S, T, isQueueRoute } from './state.js';
 import { renderQueue } from './views/queue.js';
 import { renderSettings } from './views/settings.js';
 import { renderIntegrations } from './views/integrations.js';
@@ -10,6 +10,7 @@ import { renderReports } from './views/reports.js';
 import { renderChargebacks } from './views/chargebacks.js';
 import { renderHelp } from './views/help.js';
 import { renderTeam } from './views/team.js';
+import { renderApprovals } from './views/approvals.js';
 import { startStatus } from './status.js';
 
 const VIEWS = [['open', 'Open'], ['mine', 'Assigned to me'], ['unassigned', 'Unassigned'], ['pending', 'Pending'], ['closed', 'Closed'], ['all', 'All tickets']];
@@ -18,13 +19,20 @@ const CHANNELS = [['', 'All channels'], ['email', 'Email'], ['call', 'Calls'], [
 export async function refreshCounts() {
   const p = new URLSearchParams({ storeId: S.storeId, channel: S.channel });
   S.counts = await api('GET', '/api/tickets/counts?' + p);
+  if (canApprove()) { try { S.approvalsWaiting = (await api('GET', '/api/refund-approvals/count')).waiting; } catch { /* ignore */ } }
+  renderNav();
+}
+const canApprove = () => ['admin', 'manager'].includes(S.me?.role);
+export async function refreshApprovalCount() {
+  if (!canApprove()) return;
+  try { S.approvalsWaiting = (await api('GET', '/api/refund-approvals/count')).waiting; } catch { return; }
   renderNav();
 }
 
 export function renderNav() {
   const nav = document.getElementById('nav');
   const hash = location.hash || '#queue';
-  const inQueue = !hash.startsWith('#settings') && !hash.startsWith('#integrations') && !hash.startsWith('#reports') && !hash.startsWith('#chargebacks') && !hash.startsWith('#help') && !hash.startsWith('#team');
+  const inQueue = !hash.startsWith('#settings') && !hash.startsWith('#integrations') && !hash.startsWith('#reports') && !hash.startsWith('#chargebacks') && !hash.startsWith('#help') && !hash.startsWith('#team') && !hash.startsWith('#approvals');
   const go = (v) => () => { S.view = v; S.folder = null; S.page = 1; S.selId = null; location.hash = '#queue'; renderQueue(); renderNav(); };
   mount(nav,
     VIEWS.map(([k, l]) => h('button', { class: 'nv' + (inQueue && !S.folder && S.view === k ? ' on' : ''), type: 'button', onclick: go(k) }, h('i', { class: 'vdot v-' + k }), h('span', {}, l), h('b', {}, S.counts[k] ?? ''))),
@@ -40,9 +48,10 @@ export function renderNav() {
       CHANNELS.map(([k, l]) => h('option', { value: k, selected: k === S.channel }, l))),
     h('div', { class: 'nh' }, 'Workspace'),
     ['admin', 'agent'].includes(S.me.role) ? h('a', { class: 'nv', href: '/reply-desk.html', target: '_blank', rel: 'noopener' }, h('span', {}, '✨ Reply Desk ↗')) : null,
-    ['admin', 'observer', 'chargeback'].includes(S.me.role) ? h('a', { class: 'nv' + (hash.startsWith('#chargebacks') ? ' on' : ''), href: '#chargebacks' }, h('span', {}, 'Chargebacks')) : null,
-    ['admin', 'observer'].includes(S.me.role) ? h('a', { class: 'nv' + (hash.startsWith('#reports') ? ' on' : ''), href: '#reports' }, h('span', {}, 'Reports')) : null,
-    ['admin', 'observer'].includes(S.me.role) ? h('a', { class: 'nv' + (hash.startsWith('#team') ? ' on' : ''), href: '#team' }, h('span', {}, 'Team')) : null,
+    canApprove() ? h('a', { class: 'nv' + (hash.startsWith('#approvals') ? ' on' : ''), href: '#approvals' }, h('span', {}, 'Approvals'), h('b', { class: S.approvalsWaiting ? 'hot' : '' }, S.approvalsWaiting || '')) : null,
+    ['admin', 'observer', 'chargeback', 'manager'].includes(S.me.role) ? h('a', { class: 'nv' + (hash.startsWith('#chargebacks') ? ' on' : ''), href: '#chargebacks' }, h('span', {}, 'Chargebacks')) : null,
+    ['admin', 'observer', 'manager'].includes(S.me.role) ? h('a', { class: 'nv' + (hash.startsWith('#reports') ? ' on' : ''), href: '#reports' }, h('span', {}, 'Reports')) : null,
+    ['admin', 'observer', 'manager'].includes(S.me.role) ? h('a', { class: 'nv' + (hash.startsWith('#team') ? ' on' : ''), href: '#team' }, h('span', {}, 'Team')) : null,
     h('a', { class: 'nv' + (hash.startsWith('#settings') ? ' on' : ''), href: '#settings' }, h('span', {}, 'Settings')),
     S.me.role === 'admin' ? h('a', { class: 'nv' + (hash.startsWith('#integrations') ? ' on' : ''), href: '#integrations' }, h('span', {}, 'Integrations')) : null,
     h('a', { class: 'nv' + (hash.startsWith('#help') ? ' on' : ''), href: '#help' }, h('span', {}, 'Help Center')),
@@ -57,6 +66,7 @@ function route() {
   else if (hash.startsWith('#reports')) renderReports();
   else if (hash.startsWith('#help')) renderHelp();
   else if (hash.startsWith('#team')) renderTeam();
+  else if (hash.startsWith('#approvals') || (!location.hash && S.me.role === 'manager')) renderApprovals();
   else if (hash.startsWith('#chargebacks') || (!location.hash && S.me.role === 'chargeback')) renderChargebacks();
   else {
     const m = hash.match(/^#ticket-(\d+)$/);
@@ -91,6 +101,7 @@ async function boot() {
   await refreshCounts();
   if (S.me.role !== 'observer') await startStatus(document.getElementById('my-status')); // check in before the first screen (Team shows you online)
   route();
-  startLive({ onRefresh: async () => { await refreshCounts(); if (document.querySelector('.queue')) renderQueue({ keepTicket: true }); } });
+  // Only redraw the ticket list while the person is actually on it (not mid-way to Settings, Reports, etc.).
+  startLive({ onRefresh: async () => { await refreshCounts(); if (isQueueRoute()) renderQueue({ keepTicket: true }); } });
 }
 boot();

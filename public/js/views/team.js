@@ -4,7 +4,7 @@ import { STATUSES, statusName, statusDot } from '../status.js';
 
 // Who is working right now. Refreshes every 15 s while open.
 let timer = null;
-const ROLE = { admin: 'Admin', agent: 'Agent', chargeback: 'Chargeback team' };
+const ROLE = { admin: 'Admin', agent: 'Agent', chargeback: 'Chargeback team', manager: 'Store manager' };
 const dur = (since) => {
   const m = Math.max(0, Math.round((Date.now() - new Date(since)) / 60000));
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;

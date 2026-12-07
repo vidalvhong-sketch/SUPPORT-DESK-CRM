@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { h, mount, ago, tagColor } from '../dom.js';
-import { S, canWrite, T } from '../state.js';
+import { S, canWrite, T, isQueueRoute } from '../state.js';
 import { renderTicket } from './ticket.js';
 import { refreshCounts } from '../app.js';
 
@@ -20,6 +20,7 @@ function layout() {
 }
 
 export async function renderQueue({ keepTicket = false } = {}) {
+  if (!isQueueRoute()) return; // the person has moved to another page meanwhile
   const { list, head, area } = layout();
   const search = h('input', { class: 'input', type: 'search', placeholder: 'Search #ticket, name, email, subject, message', value: S.q, 'aria-label': 'Search tickets',
     oninput: (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { S.q = e.target.value; S.page = 1; renderQueue({ keepTicket: true }); }, 300); } });

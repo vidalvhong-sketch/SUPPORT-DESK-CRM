@@ -54,7 +54,7 @@ export function teamRoutes({ pool }) {
     } catch (e) { await client.query('rollback'); throw e; } finally { client.release(); }
   });
 
-  r.get('/team', requireRole('admin', 'observer'), async (req, res) => {
+  r.get('/team', requireRole('admin', 'observer', 'manager'), async (req, res) => {
     const { rows } = await pool.query(`select id, coalesce(nullif(name, ''), email) as name, email, role, work_status status, work_status_since since, last_seen_at "lastSeen",
         coalesce(last_seen_at > now() - make_interval(secs => $2), false) online
       from users where client_id=$1 and approved and role in ('admin', 'agent', 'chargeback') order by lower(coalesce(nullif(name, ''), email))`, [req.user.client_id, ONLINE_SECONDS]);

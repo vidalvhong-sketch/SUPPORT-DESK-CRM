@@ -20,6 +20,7 @@ import { disputeRoutes } from './disputes/routes.js';
 import { refundRoutes } from './refunds/routes.js';
 import { teamRoutes } from './team/routes.js';
 import { folderRoutes } from './folders/routes.js';
+import { approvalRoutes } from './approvals/routes.js';
 import multer from 'multer';
 import { sendReply, sendForward, SendError } from './mail/send.js';
 import { ticketRoutes } from './tickets/routes.js';
@@ -87,6 +88,7 @@ export function createApp(deps) {
   api.use(teamRoutes({ pool })); // status + heartbeat for everyone signed in; team view for admins and view-only
   api.use(disputeRoutes({ pool })); // own role checks: admins and the chargeback team edit
   api.use(folderRoutes({ pool })); // everyone sees folders; admins manage them
+  api.use(approvalRoutes({ pool })); // store managers and admins decide refund requests
   const events = createEventHub({ pool });
   api.get('/events', (req, res) => events.handle(req, res));
   api.use(writersOnly);

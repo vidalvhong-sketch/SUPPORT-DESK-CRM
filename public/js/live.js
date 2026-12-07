@@ -42,6 +42,24 @@ async function ping(ticketId, title, fallbackBody) {
   n.onclick = () => { window.focus(); location.hash = `#ticket-${ticketId}`; n.close(); };
 }
 
+// Refund approvals: managers hear about new requests, the agent about the decision.
+function onRefund(e) {
+  window.dispatchEvent(new CustomEvent('desk:refunds', { detail: e }));
+  const manager = ['admin', 'manager'].includes(S.me?.role);
+  if (e.kind === 'refund_request' && manager) {
+    import('./app.js').then((m) => m.refreshApprovalCount());
+    if (location.hash.startsWith('#approvals')) import('./views/approvals.js').then((m) => m.renderApprovals());
+    bumpUnread(); notifyText(e.ticketId, 'Refund approval needed', 'An agent asked you to approve a refund', '#approvals');
+  } else if (e.kind === 'refund_decision' && e.userId === S.me?.id) {
+    bumpUnread(); notifyText(e.ticketId, e.decision === 'approved' ? 'Refund approved' : 'Refund declined', 'Open the ticket to see the manager’s note', `#ticket-${e.ticketId}`);
+  }
+}
+function notifyText(ticketId, title, body, hash) {
+  if (!document.hidden || !notificationsOn()) return;
+  const n = new Notification(title, { body, tag: `refund-${ticketId}` });
+  n.onclick = () => { window.focus(); location.hash = hash; n.close(); };
+}
+
 export function startLive({ onRefresh }) {
   if (typeof EventSource === 'undefined') return;
   baseTitle = document.title;
@@ -49,6 +67,7 @@ export function startLive({ onRefresh }) {
   es.onmessage = (m) => {
     let e;
     try { e = JSON.parse(m.data); } catch { return; }
+    if (e.kind === 'refund_request' || e.kind === 'refund_decision') { onRefund(e); return; }
     if (!['ticket', 'message', 'note'].includes(e.kind)) return;
     scheduleRefresh(onRefresh);
     const mine = (e.kind === 'message' && e.sentBy === S.me.id) || (e.kind === 'note' && e.authorId === S.me.id);

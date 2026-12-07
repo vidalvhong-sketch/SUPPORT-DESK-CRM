@@ -11,10 +11,11 @@ const ul = (...items) => h('ul', {}, items.map((i) => h('li', {}, ...[].concat(i
 const table = (head, rows) => h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, head.map((c) => h('th', {}, c)))),
   h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c, i) => h('td', {}, i === 0 ? b(c) : c))))));
 
-const ALL = ['admin', 'agent', 'chargeback', 'observer'];
+const ALL = ['admin', 'agent', 'chargeback', 'observer', 'manager'];
 const TEAM = ['admin', 'agent'];
 const ADMIN = ['admin'];
-const VIEWERS = ['admin', 'observer'];
+const VIEWERS = ['admin', 'observer', 'manager'];
+const DECIDERS = ['admin', 'manager'];
 
 // Quick guide rows: [I want to…, where, how, who can]. The Help Center shows only the rows for the reader's role.
 const HOWTO = [
@@ -34,6 +35,9 @@ const HOWTO = [
   ['Add a store policy', 'Reply Desk → + Add store policy, or Settings → policies', 'section name + exact rule → Save policy', ADMIN],
   ['Add a standing rule for every reply', 'Reply Desk → Saved rules', 'type the rule, pick This store or All stores → Add rule', TEAM],
   ['Log a refund', 'Refunds panel on the ticket', 'amount, type, reason, order → Log refund', TEAM],
+  ['Ask a manager before refunding', 'Refunds panel on the ticket', 'fill it in → Ask manager to approve; after approval refund in Shopify → Mark as refunded', TEAM],
+  ['Approve or decline a refund request', 'Approvals (left menu)', 'write why (optional to approve, needed to decline) → Approve or Decline', DECIDERS],
+  ['Send the client the refund approvals report', 'Approvals → pick the dates and store', 'Download (Excel)', DECIDERS],
   ['Start a new ticket', 'New ticket (above the list)', 'Email sends a new email; Call, Chat or SMS records one', TEAM],
   ['Download tickets as a spreadsheet', 'Download (above the list)', 'pick the dates, then Download', ALL],
   ['Update a chargeback case', 'Chargeback panel on the ticket, or Chargebacks page', 'status, amounts, deadline, notes → Save', ['admin', 'chargeback']],
@@ -144,6 +148,28 @@ function sections() {
     { id: 'refunds', title: 'Logging refunds', roles: TEAM, body: [
       p(b('Log every refund you give'), ' in the ', b('Refunds'), ' panel on the right side of the ticket, right after you refund in Shopify: amount, currency, ', b('Refund (money back)'), ' or ', b('Store credit'), ', reason, order number and a short note.'),
       p('This is how the team\'s daily refund total is tracked. Logged the wrong amount? Remove your entry with × (click it twice) and log it again.'),
+      h('h4', {}, 'Not sure? Ask the store manager first'),
+      ol(['Fill in the same fields and add a note for the manager (why the customer should get it), then click ', b('Ask manager to approve'), ' instead of Log refund. Don’t refund in Shopify yet.'],
+        ['The panel shows ', b('Waiting for manager approval'), '. It is not counted in the refund totals.'],
+        ['You get a notification when the manager decides. Their reason appears on the request and as an internal note in the conversation.'],
+        [b('Approved:'), ' refund it in Shopify, then click ', b('Mark as refunded'), '. Only then it counts in the totals.'],
+        [b('Declined:'), ' don’t refund; tell the customer using the manager’s reason.']),
+      p('Changed your mind before the manager decided? Remove the waiting request with ×.'),
+    ] },
+    { id: 'approvals', title: 'Approving refunds (store managers)', roles: DECIDERS, body: [
+      p('Agents send refunds they are unsure about to the ', b('Approvals'), ' page. The number next to Approvals in the menu is how many are waiting; you also get a desktop notification for each new one.'),
+      ol(['Open ', b('Approvals'), '. The ', b('Waiting'), ' tab shows each request: amount, type, reason, order, customer, the agent’s note, and a link to the ticket (click ', b('Open ticket'), ' to read the full conversation).'],
+        ['Write ', b('why'), ' in the note box: optional when you approve, required when you decline. It is added to the ticket as your internal note, so the agent and team see it.'],
+        ['Click ', b('Approve'), ' or ', b('Decline'), '. The agent is notified. After approval they refund in Shopify and mark it refunded.']),
+      table(['Tab', 'Shows'], [
+        ['Waiting', 'requests nobody has decided yet (any date)'],
+        ['Approved', 'approved but not refunded in Shopify yet: follow up with the agent if they sit here'],
+        ['Declined', 'declined, with your reason'],
+        ['Refunded', 'approved and paid out; these count in the refund totals'],
+        ['All', 'everything in the dates you picked'],
+      ]),
+      p(b('Report for the client:'), ' pick the dates (and a store if needed), then ', b('Download (Excel)'), '. It has a Summary (how many and how much waiting, approved, declined, refunded) and every request with who asked, who decided, the manager’s note and when it was refunded.'),
+      p('Store managers can read every ticket, the reports and the team page, but cannot reply to customers, log refunds or change settings.'),
     ] },
     { id: 'new-ticket', title: 'Starting a new ticket (email, call, chat, SMS)', roles: TEAM, body: [
       ol(['Click ', b('New ticket'), ' above the ticket list.'],
@@ -226,7 +252,7 @@ function sections() {
         ['AI check before sending', 'Company branding', 'tick "Check every reply with AI before it is sent" to review each reply against the policies and order facts before it goes out. Untick to switch off.'],
         ['Authenticator codes (2FA)', 'Company branding', 'off by default: people sign in with Google only (their email must be on the People list). Tick "Also require an authenticator code" to ask everyone for a 6-digit code after Google sign-in. Untick to switch off.'],
         ['Satisfaction surveys', 'Company branding', 'tick "Email customers a 1–5 satisfaction survey" and choose when (right away, 1 hour, 4 hours, 1 day after closing). Only sent in live mode, for email tickets.'],
-        ['People and access', 'People', 'type an email (+ name), pick Agent, Admin, Chargeback team or View only, click Add person. Change someone’s role with the dropdown in their row; "Approved · remove" blocks them from signing in (click again to let them back). The 2FA column shows who finished setup.'],
+        ['People and access', 'People', 'type an email (+ name), pick Agent, Admin, Store manager, Chargeback team or View only, click Add person. Change someone’s role with the dropdown in their row; "Approved · remove" blocks them from signing in (click again to let them back). The 2FA column shows who finished setup.'],
         [`${T().one} policies`, `${T().one} policies`, `choose a ${store}, fill in each section (Refunds, Returns, Shipping…), Add section for anything else, then Save policies. The policy check and the AI check only know what is written here, so keep it exact (days, conditions, exceptions).`],
         ['Folders', 'Folders', 'add a folder with a name and colour; tick "hide its tickets from the inbox" for folders like Spam. Rename or recolour a folder in its row; Delete (click twice) removes the folder and puts its tickets back in the inbox.'],
         ['Macros', 'Macros', `saved replies agents insert with "Insert macro…". Give a name and the text, optionally limit it to one ${store}, then Add macro.`],
