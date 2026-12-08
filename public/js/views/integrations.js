@@ -40,6 +40,7 @@ function storeCard(s, inbox) {
       h('button', { class: 'btn', type: 'button', onclick: () => mount(shopBox, shopifyForm(s)) }, s.hasShopify ? 'Change Shopify keys' : 'Connect Shopify')),
     shopBox,
     forwardingBlock(s, inbox),
+    chatBlock(s),
     h('details', {}, h('summary', { class: 'muted' }, 'Other ways to connect an inbox (instead of forwarding)'),
       h('div', {}, h('b', {}, 'Mailbox: '), inbox && inbox.provider !== 'forward' ? `${inbox.address} (${inbox.provider === 'google' ? 'Google' : 'IMAP/SMTP'})` : 'not connected',
         inbox?.lastError ? h('p', { class: 'error' }, `Last sync error: ${inbox.lastError}`) : inbox?.lastSyncAt ? h('span', { class: 'muted' }, ` · synced ${when(inbox.lastSyncAt)}`) : null),
@@ -62,6 +63,34 @@ function forwardingBlock(s, inbox) {
     h('div', { class: 'row' }, h('b', {}, 'Reply settings: '), h('span', { class: inbox?.provider === 'forward' ? '' : 'muted' }, replies),
       h('button', { class: 'btn', type: 'button', onclick: () => mount(replyBox, replyForm(s, inbox)) }, inbox?.provider === 'forward' ? 'Change' : 'Set up replies')),
     replyBox);
+}
+
+// Live chat bubble for this store's website: switch, greeting, the one-line code to paste, and a new key if the old one leaked.
+function chatBlock(s) {
+  const box = h('div', { class: 'card chat-setup' }, h('b', {}, 'Live chat bubble'), h('span', { class: 'muted' }, ' Loading…'));
+  (async () => {
+    let c;
+    try { c = await api('GET', `/api/stores/${s.id}/chat`); } catch { mount(box, h('p', { class: 'error' }, 'Could not load the chat settings.')); return; }
+    const on = h('input', { type: 'checkbox', checked: c.enabled });
+    const greeting = h('input', { class: 'input', maxlength: '300', value: c.greeting || '', placeholder: 'Hi! How can we help today?', 'aria-label': 'Greeting' });
+    const copy = (text, msg) => async () => { try { await navigator.clipboard.writeText(text); toast(msg); } catch { toast(text); } };
+    mount(box, h('div', { class: 'row' }, h('b', {}, 'Live chat bubble'), h('span', { class: c.enabled ? 'badge ok' : 'badge' }, c.enabled ? 'on' : 'off')),
+      h('label', { class: 'row' }, on, 'Show the chat bubble on this store’s website'),
+      field('Greeting', greeting),
+      h('button', { class: 'btn primary', type: 'button', onclick: async () => {
+        try { await api('PUT', `/api/stores/${s.id}/chat`, { enabled: on.checked, greeting: greeting.value }); toast(on.checked ? 'Chat is on. Paste the code below into the store’s theme if you haven’t yet.' : 'Chat is off: the bubble disappears from the website.'); chatBlockRefresh(); } catch (x) { toast(errText(x)); }
+      } }, 'Save chat settings'),
+      c.snippet ? [
+        h('p', { class: 'muted' }, 'Paste this one line into the store’s theme, just before </body>. Shopify: Online Store → Themes → ⋯ → Edit code → layout/theme.liquid.'),
+        h('div', { class: 'row' }, h('code', { class: 'snippet' }, c.snippet), h('button', { class: 'btn', type: 'button', onclick: copy(c.snippet, 'Chat code copied.') }, 'Copy code')),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: async (e) => {
+          const b = e.currentTarget;
+          if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Click again: the old code stops working'; return; }
+          try { await api('POST', `/api/stores/${s.id}/chat/new-key`); toast('New code made. Paste it into the theme again.'); chatBlockRefresh(); } catch (x) { toast(errText(x)); }
+        } }, 'Make a new code')] : h('p', { class: 'muted' }, 'Tick the box and save to get the code for the website.'));
+    function chatBlockRefresh() { const fresh = chatBlock(s); box.replaceWith(fresh); }
+  })();
+  return box;
 }
 
 function replyForm(s, inbox) {

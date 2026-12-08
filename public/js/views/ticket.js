@@ -90,7 +90,7 @@ function composer(t, isEmail, onChange, id, lastSeen, onType) {
   const sendLabel = () => (mode === 'note' ? 'Add note'
     : mode === 'email' ? (draft() ? 'Save as draft' : 'Send')
       : mode === 'forward' ? (draft() ? 'Save forward as draft' : 'Forward')
-        : fromCustomer.checked ? `Log customer ${LOG[mode]}` : `Log ${LOG[mode]}`);
+        : fromCustomer.checked ? `Log customer ${LOG[mode]}` : mode === 'chat' && t.chatLive ? 'Send chat' : `Log ${LOG[mode]}`);
   const fwdTo = h('input', { class: 'input', type: 'email', placeholder: 'name@example.com', 'aria-label': 'Forward to' });
   const send = h('button', { class: 'btn primary', type: 'submit', onclick: () => { close.checked = false; } }, sendLabel());
   const closeLabel = () => (mode === 'email' ? (draft() ? 'Save draft & Close' : 'Send & Close') : mode === 'note' ? 'Add note & Close' : 'Log & Close');
@@ -189,7 +189,7 @@ function composer(t, isEmail, onChange, id, lastSeen, onType) {
           : mode === 'forward' ? [h('b', {}, 'To: '), fwdTo, h('span', { class: 'muted' }, 'Sends this whole conversation from the store’s email.')]
             : [h('b', {}, `${label} with: `), `${customer}${contact && contact !== customer ? ' · ' + contact : ''}`,
               h('label', { class: 'row muted' }, fromCustomer, 'this is the customer’s message'),
-              h('span', { class: 'muted hint' }, `Saved on the ticket. Reply in your ${LOG[mode]} app.`)]);
+              h('span', { class: 'muted hint' }, mode === 'chat' && t.chatLive ? 'The customer sees this in the chat bubble on the website.' : `Saved on the ticket. Reply in your ${LOG[mode]} app.`)]);
     box.classList.toggle('note', mode === 'note');
     box.dataset.mode = mode;
     attach.hidden = mode !== 'email';
