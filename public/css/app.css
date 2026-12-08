@@ -286,6 +286,7 @@ td.low { color: #b91c1c; font-weight: 600; }
 .dot.st-open, .dot.st-pending, .dot.st-closed { background: var(--c); }
 .badge.st, .pill { background: color-mix(in srgb, var(--c, var(--mut)) 16%, transparent); color: var(--c, var(--mut)); font-weight: 600; }
 .pill { font-size: .75rem; padding: 3px 10px; border-radius: 999px; text-transform: capitalize; }
+.pill.ap-st { text-transform: none; }
 .pills { margin: 6px 0 2px; gap: 6px; }
 
 /* channels: email teal, call violet, chat pink, sms orange */
@@ -388,3 +389,22 @@ td.low { color: #b91c1c; font-weight: 600; }
 .tnum.copy { border: 1px solid var(--line); cursor: pointer; }
 .tnum.copy:hover { border-color: var(--accent); color: var(--accent); }
 .tnum.copy .copy-ic { opacity: .7; }
+
+/* refund approvals */
+.rf-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn.ask { border-color: #E8930C; color: #B45309; font-weight: 600; }
+:root[data-theme=dark] .btn.ask { color: #FBBF24; }
+.rf-status { margin-top: 6px; padding: 6px 8px; border-radius: 6px; font-size: .85rem; border-left: 3px solid var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); display: grid; gap: 4px; }
+.rf-status.st-requested, .ap-card.st-requested, .ap-st.st-requested { --c: #E8930C; }
+.rf-status.st-approved, .ap-card.st-approved, .ap-st.st-approved { --c: #2F6FED; }
+.rf-status.st-declined, .ap-card.st-declined, .ap-st.st-declined { --c: #C4320A; }
+.rf-status.st-refunded, .ap-card.st-refunded, .ap-st.st-refunded { --c: #1F9D55; }
+.approvals .ap-list { display: grid; gap: 12px; }
+.ap-card { border-left: 4px solid var(--c, var(--line)); gap: 6px; }
+.ap-amount { font-size: 1.15rem; }
+.ap-meta { font-weight: 500; }
+.ap-note, .ap-decision { background: var(--panel); border-radius: 6px; padding: 6px 10px; }
+.ap-act { display: grid; gap: 8px; margin-top: 4px; }
+.ap-dates .field { width: auto; }
+.btn.danger { border-color: var(--danger); color: var(--danger); }
+.nv b.hot { background: #E8930C; color: #fff; }

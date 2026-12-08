@@ -125,19 +125,20 @@ export function reportsRoutes({ pool }) {
     const decided = dp.won + dp.lost;
 
     // Refunds logged on tickets: money refunded (store credit kept apart), per day / agent / store / reason.
-    const RF = `refunds f join tickets t on t.id=f.ticket_id where ${scope} and f.created_at >= $3 and f.created_at < $4`;
+    const PAID = "f.status in ('logged', 'refunded')"; const AT = 'coalesce(f.refunded_at, f.created_at)';
+    const RF = `refunds f join tickets t on t.id=f.ticket_id where ${scope} and ${PAID} and ${AT} >= $3 and ${AT} < $4`;
     const cur = (rows) => Object.fromEntries(rows.map((x) => [x.currency, Number(x.sum)]));
     const rTotal = await q(`select f.currency, sum(f.amount) sum, count(*)::int n from ${RF} and f.type='refund' group by f.currency`);
     const rCredit = await q(`select f.currency, sum(f.amount) sum from ${RF} and f.type='store_credit' group by f.currency`);
     const rToday = await q(`select f.currency, sum(f.amount) sum from refunds f join tickets t on t.id=f.ticket_id
-      where ${scope} and f.type='refund' and f.created_at >= (now() at time zone $3)::date::timestamp at time zone $3 group by f.currency`, [P[0], P[1], tz]);
-    const rDaily = await q(`select to_char(f.created_at at time zone $5, 'YYYY-MM-DD') as day, f.currency, sum(f.amount) sum, count(*)::int n
+      where ${scope} and ${PAID} and f.type='refund' and ${AT} >= (now() at time zone $3)::date::timestamp at time zone $3 group by f.currency`, [P[0], P[1], tz]);
+    const rDaily = await q(`select to_char(${AT} at time zone $5, 'YYYY-MM-DD') as day, f.currency, sum(f.amount) sum, count(*)::int n
       from ${RF} and f.type='refund' group by 1, 2 order by 1, 2`, P);
     const rAgent = await q(`select coalesce(nullif(u.name, ''), u.email) as name, f.currency, sum(f.amount) sum, count(*)::int n
       from refunds f join tickets t on t.id=f.ticket_id left join users u on u.id=f.created_by
-      where ${scope} and f.created_at >= $3 and f.created_at < $4 and f.type='refund' group by 1, 2 order by 3 desc`);
+      where ${scope} and ${PAID} and ${AT} >= $3 and ${AT} < $4 and f.type='refund' group by 1, 2 order by 3 desc`);
     const rStore = await q(`select s.name, f.currency, sum(f.amount) sum, count(*)::int n from refunds f join tickets t on t.id=f.ticket_id left join stores s on s.id=t.store_id
-      where ${scope} and f.created_at >= $3 and f.created_at < $4 and f.type='refund' group by 1, 2 order by 3 desc`);
+      where ${scope} and ${PAID} and ${AT} >= $3 and ${AT} < $4 and f.type='refund' group by 1, 2 order by 3 desc`);
     const rReason = await q(`select coalesce(f.reason, 'other') reason, f.currency, sum(f.amount) sum, count(*)::int n from ${RF} and f.type='refund' group by 1, 2 order by 3 desc`);
     const rows4 = (rows) => rows.map((x) => ({ ...x, amount: Number(x.sum), count: x.n, sum: undefined, n: undefined }));
 
@@ -187,7 +188,7 @@ export function reportsRoutes({ pool }) {
 
   const send400 = (res, e) => res.status(400).json({ error: 'invalid', field: e.field });
 
-  r.get('/reports', requireRole('admin', 'observer'), async (req, res) => {
+  r.get('/reports', requireRole('admin', 'observer', 'manager'), async (req, res) => {
     try { res.json(await computeReport(req.user, req.query)); } catch (e) { if (e.status === 400) return send400(res, e); throw e; }
   });
 
@@ -211,14 +212,14 @@ export function reportsRoutes({ pool }) {
     return { total, items: rows };
   }
 
-  r.get('/reports/feedback', requireRole('admin', 'observer'), async (req, res) => {
+  r.get('/reports/feedback', requireRole('admin', 'observer', 'manager'), async (req, res) => {
     const size = Math.min(200, Math.max(1, Number(req.query.pageSize) || 50));
     const page = Math.max(1, Number(req.query.page) || 1);
     try { res.json({ page, pageSize: size, ...(await feedback(req.user, req.query, { limit: size, offset: (page - 1) * size })) }); }
     catch (e) { if (e.status === 400) return send400(res, e); throw e; }
   });
 
-  r.get('/reports.xlsx', requireRole('admin', 'observer'), async (req, res) => {
+  r.get('/reports.xlsx', requireRole('admin', 'observer', 'manager'), async (req, res) => {
     let d;
     try { d = await computeReport(req.user, req.query); } catch (e) { if (e.status === 400) return send400(res, e); throw e; }
     const store = d.range.storeId ? (await pool.query('select name from stores where id=$1 and client_id=$2', [d.range.storeId, req.user.client_id])).rows[0]?.name : null;

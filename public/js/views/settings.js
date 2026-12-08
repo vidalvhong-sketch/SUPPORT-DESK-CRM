@@ -4,8 +4,8 @@ import { applyPrefs } from '../prefs.js';
 import { S, toast, errText, isAdmin, T } from '../state.js';
 
 // Access levels. Stored names stay admin / agent / observer; observer is shown as "View only".
-const ROLE_OPTIONS = [['admin', 'Admin'], ['agent', 'Agent'], ['chargeback', 'Chargeback team'], ['observer', 'View only']];
-const ROLE_HELP = 'Admin: everything, including settings, stores, inboxes, users and reports. Agent: answers emails, logs calls, chats and texts, notes, assigns and closes tickets; cannot change settings. Chargeback team: reads tickets and updates only the chargeback part (status, amount, deadline, chargeback notes); cannot reply to customers or change settings. View only: reads every ticket, chargebacks and the reports; cannot reply or change anything.';
+const ROLE_OPTIONS = [['admin', 'Admin'], ['agent', 'Agent'], ['manager', 'Store manager'], ['chargeback', 'Chargeback team'], ['observer', 'View only']];
+const ROLE_HELP = 'Admin: everything, including settings, stores, inboxes, users and reports. Agent: answers emails, logs calls, chats and texts, notes, assigns and closes tickets; cannot change settings. Chargeback team: reads tickets and updates only the chargeback part (status, amount, deadline, chargeback notes); cannot reply to customers or change settings. Store manager: reads every ticket and the reports, and approves or declines refunds agents ask about (Approvals page); cannot reply or change settings. View only: reads every ticket, chargebacks and the reports; cannot reply or change anything.';
 import { reloadBasics, refreshCounts } from '../app.js';
 import { notificationsOn, enableNotifications, disableNotifications } from '../live.js';
 

@@ -23,3 +23,7 @@ export const T = () => (isEcom()
   : { one: 'Inbox', many: 'Inboxes', all: 'All inboxes', lower: 'inbox' });
 export const isAdmin = () => S.me?.role === 'admin';
 export const canWrite = () => !!S.me && ['admin', 'agent'].includes(S.me.role) && !S.config?.readOnly;
+
+// True while the ticket list is the page being shown; async redraws of the list check it so they never cover Settings, Reports, etc.
+const OTHER_PAGES = ['#settings', '#integrations', '#reports', '#chargebacks', '#help', '#team', '#approvals'];
+export const isQueueRoute = () => !OTHER_PAGES.some((p) => (location.hash || '#queue').startsWith(p)) && !(!location.hash && ['chargeback', 'manager'].includes(S.me?.role));
