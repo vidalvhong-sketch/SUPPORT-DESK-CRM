@@ -21,6 +21,7 @@ import { refundRoutes } from './refunds/routes.js';
 import { teamRoutes } from './team/routes.js';
 import { folderRoutes } from './folders/routes.js';
 import { approvalRoutes } from './approvals/routes.js';
+import { chatPublicRoutes, chatAdminRoutes } from './chat/routes.js';
 import multer from 'multer';
 import { sendReply, sendForward, SendError } from './mail/send.js';
 import { ticketRoutes } from './tickets/routes.js';
@@ -75,6 +76,8 @@ export function createApp(deps) {
   }));
   app.use(readOnlyGuard(env));
   app.use('/inbound', inboundRoutes({ pool, env }));
+  app.use('/chat/api', chatPublicRoutes({ pool })); // the chat bubble on the stores' websites (no login)
+  app.get('/chat/widget.js', (req, res, next) => { res.set({ 'Cross-Origin-Resource-Policy': 'cross-origin', 'Access-Control-Allow-Origin': '*' }); next(); });
   app.use('/csat', csatRoutes({ pool }));
   app.use(loadUser(pool));
   app.use('/auth/google-mail', googleMailRoutes({ pool, google, env }));
@@ -89,6 +92,7 @@ export function createApp(deps) {
   api.use(disputeRoutes({ pool })); // own role checks: admins and the chargeback team edit
   api.use(folderRoutes({ pool })); // everyone sees folders; admins manage them
   api.use(approvalRoutes({ pool })); // store managers and admins decide refund requests
+  api.use(chatAdminRoutes({ pool, env })); // admins switch the chat bubble on per store
   const events = createEventHub({ pool });
   api.get('/events', (req, res) => events.handle(req, res));
   api.use(writersOnly);

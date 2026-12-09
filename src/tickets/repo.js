@@ -83,8 +83,9 @@ export async function getTicket(pool, user, id) {
   const atts = await attachmentsFor(pool, messages.map((m) => m.id));
   const notes = (await pool.query(`select n.id, n.body, n.created_at, u.id uid, u.name uname from notes n left join users u on u.id=n.author_id
     where n.ticket_id=$1 order by n.created_at, n.id`, [id])).rows;
+  const chat = (await pool.query('select max(last_seen_at) seen from chat_sessions where ticket_id=$1', [id])).rows[0];
   return {
-    ticket: listView(rows[0]),
+    ticket: { ...listView(rows[0]), chatLive: !!chat.seen, chatSeenAt: chat.seen },
     messages: messages.map((m) => ({ id: m.id, direction: m.direction, from: m.from_addr, to: m.to_addr, body: m.body_text, mode: m.mode, channel: m.channel, kind: m.kind, sentBy: m.sent_by_name || null, createdAt: m.created_at, attachments: atts.get(m.id) || [] })),
     notes: notes.map((n) => ({ id: n.id, body: n.body, author: { id: n.uid, name: n.uname }, createdAt: n.created_at })),
   };
