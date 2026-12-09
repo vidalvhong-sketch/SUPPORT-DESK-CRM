@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
 import express from 'express';
 import 'express-async-errors';
 import helmet from 'helmet';
@@ -23,6 +25,7 @@ import { folderRoutes } from './folders/routes.js';
 import { approvalRoutes } from './approvals/routes.js';
 import { chatPublicRoutes, chatAdminRoutes } from './chat/routes.js';
 import { telnyxWebhookRoutes, telnyxAppRoutes } from './telnyx/routes.js';
+import { callHandlers, phoneRoutes } from './telnyx/calls.js';
 import multer from 'multer';
 import { sendReply, sendForward, SendError } from './mail/send.js';
 import { ticketRoutes } from './tickets/routes.js';
@@ -54,15 +57,19 @@ export function createApp(deps) {
         'img-src': ["'self'", 'data:', 'blob:'],
         'script-src': ["'self'", 'https://accounts.google.com/gsi/client'],
         'frame-src': ['https://accounts.google.com'],
-        'connect-src': ["'self'", 'https://accounts.google.com'],
+        'connect-src': ["'self'", 'https://accounts.google.com', 'wss://rtc.telnyx.com'], // the browser phone talks to Telnyx
+        'media-src': ["'self'", 'blob:'],
         'style-src': ["'self'", 'https://accounts.google.com/gsi/style', 'https://fonts.googleapis.com'],
         'font-src': ["'self'", 'https://fonts.gstatic.com'],
       },
     },
     crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
   }));
-  app.use('/telnyx', telnyxWebhookRoutes({ pool, env })); // before the JSON parser: Telnyx signs the raw body
+  app.use('/telnyx', telnyxWebhookRoutes({ pool, env, handlers: callHandlers({ pool, env, telnyxFetch: deps.telnyxFetch }) })); // before the JSON parser: Telnyx signs the raw body
   app.use(express.json({ limit: '1mb' }));
+
+  // The browser phone's library, served from this site (no outside script host).
+  app.get('/vendor/telnyx-webrtc.js', (req, res) => res.type('application/javascript').set('Cache-Control', 'public, max-age=86400').sendFile(require.resolve('@telnyx/webrtc/lib/bundle.js')));
 
   app.get('/healthz', async (req, res) => {
     try { await pool.query('select 1'); res.json({ ok: true, db: true }); }
@@ -96,6 +103,7 @@ export function createApp(deps) {
   api.use(approvalRoutes({ pool })); // store managers and admins decide refund requests
   api.use(chatAdminRoutes({ pool, env })); // admins switch the chat bubble on per store
   api.use(telnyxAppRoutes({ pool, env, telnyxFetch: deps.telnyxFetch }));
+  api.use(phoneRoutes({ pool, env, telnyxFetch: deps.telnyxFetch }));
   const events = createEventHub({ pool });
   api.get('/events', (req, res) => events.handle(req, res));
   api.use(writersOnly);

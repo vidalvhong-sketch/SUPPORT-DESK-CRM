@@ -13,13 +13,21 @@ export function verifyTelnyx({ raw, timestamp, signature, publicKey, now = Date.
 
 // Minimal Telnyx REST client (fetch is injectable for tests).
 export function telnyxApi({ apiKey, fetchImpl = fetch }) {
-  async function call(method, path, body) {
+  async function call(method, path, body, { text = false } = {}) {
     const res = await fetchImpl(`https://api.telnyx.com${path}`, {
-      method, headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', Accept: 'application/json' }, body: body ? JSON.stringify(body) : undefined,
+      method, headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', Accept: text ? 'text/plain' : 'application/json' }, body: body ? JSON.stringify(body) : undefined,
     });
+    if (text && res.ok) return (await res.text()).trim();
     const json = await res.json().catch(() => ({}));
     if (!res.ok) { const e = new Error(json?.errors?.[0]?.detail || `Telnyx ${res.status}`); e.status = res.status; e.telnyx = json; throw e; }
     return json;
   }
-  return { call, ready: !!apiKey };
+  // Recording links from Telnyx are signed and expire, so the file is downloaded and kept.
+  async function download(url) {
+    const res = await fetchImpl(url, { method: 'GET' });
+    if (!res.ok) throw new Error(`download ${res.status}`);
+    return Buffer.from(await res.arrayBuffer());
+  }
+  const command = (ccid, action, body = {}) => call('POST', `/v2/calls/${encodeURIComponent(ccid)}/actions/${action}`, body);
+  return { call, command, download, ready: !!apiKey };
 }

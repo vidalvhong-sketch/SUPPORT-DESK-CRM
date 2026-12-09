@@ -1,3 +1,4 @@
+import { phoneOf } from '../telnyx/phone.js';
 import express from 'express';
 import { listTickets, countViews, getTicket, normalizeTags, STATUSES, PRIORITIES } from './repo.js';
 import { exportHandler } from './export.js';
@@ -23,6 +24,9 @@ export function ticketRoutes({ pool, mail, env = {} }) {
     // Texts really send when Telnyx is set up, the store has a number and the customer has a phone.
     const phone = (await pool.query('select phone_number from stores where id=$1', [t.ticket.storeId])).rows[0]?.phone_number;
     t.ticket.smsReady = !!(env?.TELNYX_API_KEY && phone && String(t.ticket.customer?.email || '').endsWith('@phone.local'));
+    // "Call customer" rings from the browser phone, shown from the store's number.
+    const callTo = phoneOf(t.ticket.customer?.email);
+    t.ticket.call = env?.TELNYX_API_KEY && env?.TELNYX_CREDENTIAL_CONNECTION_ID && phone && callTo ? { to: callTo, from: phone } : null;
     res.json(t);
   });
 

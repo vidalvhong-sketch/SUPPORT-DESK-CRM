@@ -14,6 +14,11 @@ await pool.query("insert into policies (store_id, section, body) values (1,'Refu
 await ingestMessage(pool, { clientId: 1, storeId: 1, direction: 'in', providerThreadId: 't1', providerMessageId: 'g1', rfcMessageId: '<a@x>', from: { email: 'maria@example.com', name: 'Maria Santos' }, to: 'support@purenyx.co', subject: 'Where is my order?', text: 'Hi, can I get a refund? <script>alert(1)</script>', date: new Date() });
 // Stand-in for Telnyx's API: texts "send" and are remembered for the tests.
 const telnyxSent = [];
-const telnyxFetch = async (url, opts) => { telnyxSent.push({ url, body: JSON.parse(opts.body) }); return { ok: true, status: 200, json: async () => ({ data: { id: 'msg_' + telnyxSent.length } }) }; };
-const app = createApp({ pool, shopifyFetch, ai, mail: {}, telnyxFetch, env: { NODE_ENV: 'test', SEND_MODE: 'draft', TELNYX_API_KEY: 'KEYtest' }, mountApi: (api) => api.get('/test/telnyx-sent', (req, res) => res.json(telnyxSent)) });
+const telnyxFetch = async (url, opts = {}) => {
+  telnyxSent.push({ url, body: opts.body ? JSON.parse(opts.body) : null });
+  if (url.endsWith('/token')) return { ok: true, status: 201, text: async () => 'fake.jwt', json: async () => ({}) };
+  if (url.endsWith('/telephony_credentials')) return { ok: true, status: 201, json: async () => ({ data: { id: 'cred_1', sip_username: 'gencredtest' } }) };
+  return { ok: true, status: 200, json: async () => ({ data: { id: 'msg_' + telnyxSent.length } }) };
+};
+const app = createApp({ pool, shopifyFetch, ai, mail: {}, telnyxFetch, env: { NODE_ENV: 'test', SEND_MODE: 'draft', TELNYX_API_KEY: 'KEYtest', TELNYX_CREDENTIAL_CONNECTION_ID: 'credconn' }, mountApi: (api) => api.get('/test/telnyx-sent', (req, res) => res.json(telnyxSent)) });
 app.listen(4321, () => console.log('e2e server on 4321'));

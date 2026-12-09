@@ -408,3 +408,16 @@ td.low { color: #b91c1c; font-weight: 600; }
 .ap-dates .field { width: auto; }
 .btn.danger { border-color: var(--danger); color: var(--danger); }
 .nv b.hot { background: #E8930C; color: #fff; }
+
+/* Browser phone bar (Telnyx) */
+.phone-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line, #ddd); background: #eef6ff; }
+.phone-bar[hidden] { display: none; }
+.phone-bar.ringing { background: #fff4d6; animation: phone-pulse 1.2s ease-in-out infinite; }
+.phone-bar.live.active { background: #e6f7ec; }
+.phone-bar.live.held { background: #f1f1f4; }
+.phone-bar .phone-actions { margin-left: auto; display: inline-flex; gap: 8px; }
+.phone-bar .phone-time { font-variant-numeric: tabular-nums; color: var(--muted, #555); }
+.phone-bar .phone-ticket { font-weight: 600; }
+.call-btn { margin-left: 6px; }
+@keyframes phone-pulse { 50% { background: #ffe7a3; } }
+@media (prefers-reduced-motion: reduce) { .phone-bar.ringing { animation: none; } }
