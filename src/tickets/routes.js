@@ -20,6 +20,9 @@ export function ticketRoutes({ pool, mail, env = {} }) {
   r.get('/tickets/:id', async (req, res) => {
     const t = await getTicket(pool, req.user, Number(req.params.id));
     if (!t) return res.status(404).json({ error: 'not_found' });
+    // Texts really send when Telnyx is set up, the store has a number and the customer has a phone.
+    const phone = (await pool.query('select phone_number from stores where id=$1', [t.ticket.storeId])).rows[0]?.phone_number;
+    t.ticket.smsReady = !!(env?.TELNYX_API_KEY && phone && String(t.ticket.customer?.email || '').endsWith('@phone.local'));
     res.json(t);
   });
 

@@ -22,6 +22,7 @@ import { teamRoutes } from './team/routes.js';
 import { folderRoutes } from './folders/routes.js';
 import { approvalRoutes } from './approvals/routes.js';
 import { chatPublicRoutes, chatAdminRoutes } from './chat/routes.js';
+import { telnyxWebhookRoutes, telnyxAppRoutes } from './telnyx/routes.js';
 import multer from 'multer';
 import { sendReply, sendForward, SendError } from './mail/send.js';
 import { ticketRoutes } from './tickets/routes.js';
@@ -60,6 +61,7 @@ export function createApp(deps) {
     },
     crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
   }));
+  app.use('/telnyx', telnyxWebhookRoutes({ pool, env })); // before the JSON parser: Telnyx signs the raw body
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/healthz', async (req, res) => {
@@ -93,6 +95,7 @@ export function createApp(deps) {
   api.use(folderRoutes({ pool })); // everyone sees folders; admins manage them
   api.use(approvalRoutes({ pool })); // store managers and admins decide refund requests
   api.use(chatAdminRoutes({ pool, env })); // admins switch the chat bubble on per store
+  api.use(telnyxAppRoutes({ pool, env, telnyxFetch: deps.telnyxFetch }));
   const events = createEventHub({ pool });
   api.get('/events', (req, res) => events.handle(req, res));
   api.use(writersOnly);
