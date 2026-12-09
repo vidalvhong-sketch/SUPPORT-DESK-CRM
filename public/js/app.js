@@ -12,6 +12,7 @@ import { renderHelp } from './views/help.js';
 import { renderTeam } from './views/team.js';
 import { renderApprovals } from './views/approvals.js';
 import { startStatus } from './status.js';
+import { startPhone } from './phone.js';
 
 const VIEWS = [['open', 'Open'], ['mine', 'Assigned to me'], ['unassigned', 'Unassigned'], ['pending', 'Pending'], ['closed', 'Closed'], ['all', 'All tickets']];
 const CHANNELS = [['', 'All channels'], ['email', 'Email'], ['call', 'Calls'], ['chat', 'Chat'], ['sms', 'SMS']];
@@ -100,6 +101,7 @@ async function boot() {
   window.addEventListener('hashchange', route);
   await refreshCounts();
   if (S.me.role !== 'observer') await startStatus(document.getElementById('my-status')); // check in before the first screen (Team shows you online)
+  if (['admin', 'agent'].includes(S.me.role)) await startPhone(document.getElementById('phone-slot')); // before the first screen, so tickets know the phone is on
   route();
   // Only redraw the ticket list while the person is actually on it (not mid-way to Settings, Reports, etc.).
   startLive({ onRefresh: async () => { await refreshCounts(); if (isQueueRoute()) renderQueue({ keepTicket: true }); } });

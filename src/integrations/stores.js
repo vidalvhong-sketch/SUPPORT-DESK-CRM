@@ -5,7 +5,7 @@ import { shopifyQuery, findCustomerOrders, hasShopify } from './shopify.js';
 import { newInboundKey, forwardAddress } from '../mail/inbound.js';
 
 const DOMAIN = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/;
-const view = (s, env) => ({ id: s.id, forwardAddress: forwardAddress(s, env), name: s.name, shopDomain: s.shop_domain, hasShopify: hasShopify(s), shopifyClientId: s.shopify_client_id, signature: s.signature });
+const view = (s, env) => ({ id: s.id, forwardAddress: forwardAddress(s, env), name: s.name, shopDomain: s.shop_domain, hasShopify: hasShopify(s), shopifyClientId: s.shopify_client_id, signature: s.signature, phoneNumber: s.phone_number || null });
 
 export async function listStores(pool, clientId) {
   const { rows } = await pool.query('select * from stores where client_id=$1 order by name', [clientId]);
