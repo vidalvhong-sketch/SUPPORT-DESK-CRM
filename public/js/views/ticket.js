@@ -85,15 +85,16 @@ function composer(t, isEmail, onChange, id, lastSeen, onType) {
     ai.disabled = false; ai.textContent = 'Draft with AI';
   } }, 'Draft with AI');
   const draft = () => S.config.sendMode === 'draft';
-  const fromCustomer = h('input', { type: 'checkbox', onchange: () => { send.textContent = sendLabel(); } });
+  const fromCustomer = h('input', { type: 'checkbox', onchange: () => { send.textContent = sendLabel(); sendClose.textContent = closeLabel(); } });
   const LOG = { chat: 'chat', sms: 'text', call: 'call' };
   const sendLabel = () => (mode === 'note' ? 'Add note'
     : mode === 'email' ? (draft() ? 'Save as draft' : 'Send')
       : mode === 'forward' ? (draft() ? 'Save forward as draft' : 'Forward')
-        : fromCustomer.checked ? `Log customer ${LOG[mode]}` : mode === 'chat' && t.chatLive ? 'Send chat' : `Log ${LOG[mode]}`);
+        : fromCustomer.checked ? `Log customer ${LOG[mode]}` : mode === 'chat' && t.chatLive ? 'Send chat' : mode === 'sms' && t.smsReady ? 'Send text' : `Log ${LOG[mode]}`);
   const fwdTo = h('input', { class: 'input', type: 'email', placeholder: 'name@example.com', 'aria-label': 'Forward to' });
   const send = h('button', { class: 'btn primary', type: 'submit', onclick: () => { close.checked = false; } }, sendLabel());
-  const closeLabel = () => (mode === 'email' ? (draft() ? 'Save draft & Close' : 'Send & Close') : mode === 'note' ? 'Add note & Close' : 'Log & Close');
+  const closeLabel = () => (mode === 'email' ? (draft() ? 'Save draft & Close' : 'Send & Close') : mode === 'note' ? 'Add note & Close'
+    : mode === 'sms' && t.smsReady && !fromCustomer.checked ? 'Send text & Close' : mode === 'chat' && t.chatLive && !fromCustomer.checked ? 'Send chat & Close' : 'Log & Close');
   const sendClose = h('button', { class: 'btn send-close', type: 'button', onclick: () => { close.checked = true; box.requestSubmit(); } }, closeLabel());
   const viaBtn = h('button', { class: 'via', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
   const menu = h('div', { class: 'via-menu', role: 'menu', hidden: true });
@@ -166,6 +167,9 @@ function composer(t, isEmail, onChange, id, lastSeen, onType) {
         if (!r) { send.disabled = false; sendClose.disabled = false; return; }
         files = []; drawFiles(); clash.hidden = true; qaBox.hidden = true; qaDone = null;
         toast(r.mode === 'draft' ? 'Saved as a draft (test mode).' : 'Reply sent.');
+      } else if (mode === 'sms' && t.smsReady && !fromCustomer.checked) {
+        await api('POST', `/api/tickets/${id}/sms`, { text });
+        if (close.checked) await api('PATCH', `/api/tickets/${id}`, { status: 'closed' });
       } else {
         await api('POST', `/api/tickets/${id}/log`, { text, direction: fromCustomer.checked ? 'in' : 'out', channel: mode });
         fromCustomer.checked = false;
@@ -189,7 +193,7 @@ function composer(t, isEmail, onChange, id, lastSeen, onType) {
           : mode === 'forward' ? [h('b', {}, 'To: '), fwdTo, h('span', { class: 'muted' }, 'Sends this whole conversation from the store’s email.')]
             : [h('b', {}, `${label} with: `), `${customer}${contact && contact !== customer ? ' · ' + contact : ''}`,
               h('label', { class: 'row muted' }, fromCustomer, 'this is the customer’s message'),
-              h('span', { class: 'muted hint' }, mode === 'chat' && t.chatLive ? 'The customer sees this in the chat bubble on the website.' : `Saved on the ticket. Reply in your ${LOG[mode]} app.`)]);
+              h('span', { class: 'muted hint' }, mode === 'chat' && t.chatLive ? 'The customer sees this in the chat bubble on the website.' : mode === 'sms' && t.smsReady ? 'Sent as a text from the store’s number.' : `Saved on the ticket. Reply in your ${LOG[mode]} app.`)]);
     box.classList.toggle('note', mode === 'note');
     box.dataset.mode = mode;
     attach.hidden = mode !== 'email';

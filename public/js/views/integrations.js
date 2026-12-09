@@ -40,6 +40,7 @@ function storeCard(s, inbox) {
       h('button', { class: 'btn', type: 'button', onclick: () => mount(shopBox, shopifyForm(s)) }, s.hasShopify ? 'Change Shopify keys' : 'Connect Shopify')),
     shopBox,
     forwardingBlock(s, inbox),
+    phoneBlock(s),
     chatBlock(s),
     h('details', {}, h('summary', { class: 'muted' }, 'Other ways to connect an inbox (instead of forwarding)'),
       h('div', {}, h('b', {}, 'Mailbox: '), inbox && inbox.provider !== 'forward' ? `${inbox.address} (${inbox.provider === 'google' ? 'Google' : 'IMAP/SMTP'})` : 'not connected',
@@ -63,6 +64,18 @@ function forwardingBlock(s, inbox) {
     h('div', { class: 'row' }, h('b', {}, 'Reply settings: '), h('span', { class: inbox?.provider === 'forward' ? '' : 'muted' }, replies),
       h('button', { class: 'btn', type: 'button', onclick: () => mount(replyBox, replyForm(s, inbox)) }, inbox?.provider === 'forward' ? 'Change' : 'Set up replies')),
     replyBox);
+}
+
+// The store's Telnyx number: texts and (soon) calls to it become this store's tickets; texts are sent from it.
+function phoneBlock(s) {
+  const input = h('input', { class: 'input', value: s.phoneNumber || '', placeholder: '+1 312 555 0100', inputmode: 'tel', 'aria-label': 'Phone and text number' });
+  return h('div', { class: 'card phone-setup' },
+    h('div', { class: 'row' }, h('b', {}, 'Phone & text number: '), s.phoneNumber ? h('code', {}, s.phoneNumber) : h('span', { class: 'muted' }, 'not set')),
+    h('p', { class: 'muted' }, 'The Telnyx number for this store. Texts to it arrive as SMS tickets, and agents’ text replies are sent from it. Leave empty if the store has no number yet.'),
+    h('div', { class: 'row' }, input, h('button', { class: 'btn', type: 'button', onclick: async () => {
+      try { const r = await api('PUT', `/api/stores/${s.id}/phone`, { phoneNumber: input.value }); toast(r.phoneNumber ? `Saved: ${r.phoneNumber}` : 'Number removed.'); await reloadBasics(); renderIntegrations(); }
+      catch (x) { toast(x.data?.error === 'exists' ? 'Another store already uses that number.' : x.data?.field === 'phoneNumber' ? 'Use a full number like +1 312 555 0100.' : errText(x)); }
+    } }, 'Save number')));
 }
 
 // Live chat bubble for this store's website: switch, greeting, the one-line code to paste, and a new key if the old one leaked.
